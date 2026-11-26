@@ -42,7 +42,7 @@ export type MimottsLocaleKey =
   | 'overridden' | 'reset' | 'invalidNumber'
   | 'readOnly' | 'unavailable' | 'save' | 'saving' | 'saveFailed'
   | 'recordings' | 'recordingsEmpty' | 'recordingsHint'
-  | 'reSynthesize' | 'reSynthesizing' | 'reSynthesizeHint' | 'deleteVersion'
+  | 'reSynthesize' | 'reSynthesizing' | 'reSynthesizeHint' | 'deleteVersion' | 'confirmDelete'
 
 /** English copy. */
 export const en: Record<MimottsLocaleKey, string> = {
@@ -138,6 +138,7 @@ export const en: Record<MimottsLocaleKey, string> = {
   reSynthesizing: 'Re-synthesizing…',
   reSynthesizeHint: 'Speak this text again with the current settings and add a new version; older versions are kept.',
   deleteVersion: 'Delete',
+  confirmDelete: 'Delete? Click again',
 }
 
 /** Simplified Chinese copy. */
@@ -234,6 +235,7 @@ export const zh: Record<MimottsLocaleKey, string> = {
   reSynthesizing: '正在重新合成…',
   reSynthesizeHint: '用当前设置重读这段文字，生成一个新版本；已有的版本会保留。',
   deleteVersion: '删除',
+  confirmDelete: '确认删除？再点一次',
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {

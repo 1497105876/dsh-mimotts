@@ -11,6 +11,7 @@ import {
   deleteRecordingVersion, fetchRecordings, recordingFileUrl, resynthesizeRecording, TtsClientError,
 } from './api.ts'
 import type { TtsRecordingsIndex } from '../settings.ts'
+import { ConfirmDeleteButton } from './ConfirmDeleteButton.tsx'
 import type { MimottsLocaleKey } from './locales.ts'
 
 /** Props: the localized copy function bound to this plugin's dictionary. */
@@ -90,13 +91,11 @@ export function RecordingsList({ t }: RecordingsListProps) {
                   {version.voice !== null ? ` · ${version.voice}` : ''}
                   {version.style !== null ? ` · ${version.style}` : ''}
                 </span>
-                <button
-                  type="button"
-                  className="mimotts-recButton"
-                  onClick={() => { onDelete(entry.id, version.id) }}
-                >
-                  {t('deleteVersion')}
-                </button>
+                <ConfirmDeleteButton
+                  label={t('deleteVersion')}
+                  confirmLabel={t('confirmDelete')}
+                  onConfirm={() => { onDelete(entry.id, version.id) }}
+                />
               </li>
             ))}
           </ul>

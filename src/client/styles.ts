@@ -217,6 +217,11 @@ export const CSS = `
 }
 .mimotts-recButton:hover:not(:disabled) { background: var(--dsw-alias-button-tool-bar-hover); }
 .mimotts-recButton:disabled { opacity: 0.6; cursor: default; }
+/* Armed delete: same shape, warning colour, so the second press is obvious. */
+.mimotts-confirmArmed {
+  color: var(--dsw-alias-label-error);
+  border-color: var(--dsw-alias-label-error);
+}
 `
 
 /**

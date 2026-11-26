@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { deleteCloneSample, fetchCloneSamples, saveCloneSample } from './api.ts'
+import { ConfirmDeleteButton } from './ConfirmDeleteButton.tsx'
 import type { CloneSamplesIndex } from '../settings.ts'
 import type { MimottsLocaleKey } from './locales.ts'
 
@@ -118,9 +119,11 @@ export function CloneSampleModal({ currentId, disabled, onPick, onDeleted, onClo
                       >
                         {t('voiceUse')}
                       </button>
-                      <button type="button" className="mimotts-recButton" onClick={() => { onDelete(entry.id) }}>
-                        {t('deleteVersion')}
-                      </button>
+                      <ConfirmDeleteButton
+                        label={t('deleteVersion')}
+                        confirmLabel={t('confirmDelete')}
+                        onConfirm={() => { onDelete(entry.id) }}
+                      />
                     </div>
                   </li>
                 ))}
