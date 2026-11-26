@@ -66,7 +66,7 @@ dsh-mimotts/
 │       ├── chat-text.ts    # 从 Chat snapshot 取该消息的可朗读文本
 │       ├── use-audio-player.ts  # 播放引擎（单活播放器）
 │       ├── api.ts  status.ts  slots.ts  locales.ts  styles.ts  SpeakerIcon.tsx
-├── tests/                  # 46 项单测（node --test）
+├── tests/                  # 52 项单测（node --test）
 └── scripts/
     ├── stub-e2e.mjs        # 本地桩服务端到端（无需真实密钥）
     └── live-e2e.mjs        # 真实 MiMo API 端到端（需 MIMO_API_KEY）
@@ -76,7 +76,7 @@ dsh-mimotts/
 
 ```sh
 npm install          # 装依赖（无 prepare 钩子，需手动构建）
-npm test             # 46 项单测
+npm test             # 52 项单测
 node scripts/stub-e2e.mjs
 ```
 

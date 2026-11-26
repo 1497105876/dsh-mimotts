@@ -4,6 +4,7 @@
  */
 export declare function detectProfileName(options?: {
     moduleUrl?: string;
+    argv?: readonly string[];
 }): string;
 /**
  * The profile-scoped default for one data directory:
@@ -12,4 +13,5 @@ export declare function detectProfileName(options?: {
  */
 export declare function profileScopedDefault(dir: string, options?: {
     moduleUrl?: string;
+    argv?: readonly string[];
 }): string | undefined;
