@@ -14,9 +14,10 @@ import { readFile } from 'node:fs/promises'
 import { clampText, toSpeakableText } from './normalize.ts'
 import { isRiffWav, wrapPcmAsWav } from './wav.ts'
 import {
-  DEFAULT_BASE_URL, DEFAULT_MAX_CHARS, DEFAULT_MODEL, DEFAULT_TIMEOUT_MS, DEFAULT_VOICE,
+  DEFAULT_BASE_URL, DEFAULT_MAX_CHARS, DEFAULT_MODE, DEFAULT_MODEL, DEFAULT_TIMEOUT_MS,
+  DEFAULT_VOICE, DEFAULT_VOICE_DESIGN_PROMPT, VOICE_DESIGN_MODEL,
 } from './settings.ts'
-import type { TtsErrorCode } from './settings.ts'
+import type { TtsErrorCode, TtsMode } from './settings.ts'
 
 /** A synthesis failure carrying a stable, UI-mappable code. */
 export class TtsError extends Error {
@@ -41,7 +42,11 @@ export interface TtsEngineConfig {
   apiKey: string
   /** Endpoint base; `/chat/completions` is appended. */
   baseUrl: string
-  /** Model id. */
+  /** Which path to try first; `tts` is the automatic fallback. */
+  mode: TtsMode
+  /** Voice-design prompt sent as the `user` message in design mode. */
+  voiceDesignPrompt: string
+  /** Fallback model id, used in TTS mode. */
   model: string
   /** Preset voice used when no clone sample applies. */
   voice: string
@@ -59,10 +64,26 @@ export interface TtsEngineConfig {
 export interface TtsSynthesis {
   /** Raw text; normalized to speakable text before synthesis. */
   text: string
+  /** Explicit path for one call; falls back to the engine's configured mode. */
+  mode?: TtsMode | undefined
+  /** Explicit design prompt for one call; falls back to the engine's prompt. */
+  voiceDesignPrompt?: string | undefined
   /** Style override; falls back to the configured default. */
   style?: string | undefined
   /** Preset-voice override; falls back to the configured default. */
   voice?: string | undefined
+}
+
+/** Result of a synthesis attempt, including the path that actually produced it. */
+export interface SynthesisResult {
+  /** Complete WAV file. */
+  wav: Uint8Array
+  /** Model id that produced the audio. */
+  model: string
+  /** Path that produced the audio. */
+  mode: TtsMode
+  /** True when design mode failed and the fallback TTS path succeeded. */
+  fallback: boolean
 }
 
 /** Injection seam for tests: transport and voice-sample loading. */
@@ -88,6 +109,8 @@ const nodeDeps: TtsEngineDeps = {
 export function resolveEngineConfig(section: {
   apiKey?: string | undefined
   baseUrl?: string | undefined
+  mode?: string | undefined
+  voiceDesignPrompt?: string | undefined
   model?: string | undefined
   voice?: string | undefined
   voiceSamplePath?: string | undefined
@@ -95,9 +118,12 @@ export function resolveEngineConfig(section: {
   maxChars?: number | undefined
   timeoutMs?: number | undefined
 }): TtsEngineConfig {
+  const mode = (section.mode ?? '').trim()
   return {
     apiKey: (section.apiKey ?? '').trim(),
     baseUrl: (section.baseUrl ?? '').trim() || DEFAULT_BASE_URL,
+    mode: mode === 'tts' || mode === 'voicedesign' ? mode : DEFAULT_MODE,
+    voiceDesignPrompt: (section.voiceDesignPrompt ?? '').trim() || DEFAULT_VOICE_DESIGN_PROMPT,
     model: (section.model ?? '').trim() || DEFAULT_MODEL,
     voice: (section.voice ?? '').trim() || DEFAULT_VOICE,
     voiceSamplePath: (section.voiceSamplePath ?? '').trim(),
@@ -112,13 +138,15 @@ export function resolveEngineConfig(section: {
 }
 
 /**
- * Synthesize one text into WAV audio.
+ * Synthesize one text into WAV audio through a single provider call.
  *
- * The text is normalized first (Markdown decoration is never spoken), then
- * clamped to the configured budget — a long reply speaks its opening rather
- * than being refused.
- * @param config - resolved engine configuration.
- * @param request - text and optional style/voice overrides.
+ * In `voicedesign` mode the prompt is the `user` message and the normalized
+ * text is the `assistant` message, with no `audio.voice` field — the shape
+ * MiMo's voice-design model requires. In `tts` mode the original preset/clone
+ * request shape is kept, so the fallback path stays byte-for-byte compatible
+ * with the previously tested engine.
+ * @param config - resolved engine configuration; `mode` selects the payload.
+ * @param request - text and optional overrides.
  * @param deps - transport and filesystem seam; defaults to real `fetch`/`fs`.
  * @returns a complete WAV file.
  * @throws {TtsError} when the request is unusable or the provider fails.
@@ -135,35 +163,52 @@ export async function synthesizeSpeech(
   if (speakable === '') {
     throw new TtsError('bad-request', 'The message carries no speakable text.')
   }
-  const style = (request.style ?? '').trim() || config.style
-  const content = style === '' ? speakable : `<style>${style}</style>${speakable}`
-  const voice = (request.voice ?? '').trim() || config.voice
 
-  let audio: Record<string, unknown>
-  if (config.voiceSamplePath !== '') {
-    let sample: Uint8Array
-    try {
-      sample = await deps.readVoiceSample(config.voiceSamplePath)
-    } catch (cause) {
-      throw new TtsError(
-        'voice-sample-unreadable',
-        `The voice-clone sample at ${config.voiceSamplePath} could not be read.`,
-        cause,
-      )
-    }
-    audio = {
-      format: 'wav',
-      voice_audio: { format: 'wav', data: Buffer.from(sample).toString('base64') },
+  let payload: {
+    model: string
+    audio: Record<string, unknown>
+    messages: { role: string; content: string }[]
+  }
+  if (config.mode === 'voicedesign') {
+    // 音色描述在 user，正文在 assistant，audio 里不带 voice/voice_audio。
+    payload = {
+      model: VOICE_DESIGN_MODEL,
+      audio: { format: 'wav' },
+      messages: [
+        { role: 'user', content: (request.voiceDesignPrompt ?? '').trim() || config.voiceDesignPrompt },
+        { role: 'assistant', content: speakable },
+      ],
     }
   } else {
-    audio = { format: 'wav', voice }
+    const style = (request.style ?? '').trim() || config.style
+    const content = style === '' ? speakable : `<style>${style}</style>${speakable}`
+    const voice = (request.voice ?? '').trim() || config.voice
+    let audio: Record<string, unknown>
+    if (config.voiceSamplePath !== '') {
+      let sample: Uint8Array
+      try {
+        sample = await deps.readVoiceSample(config.voiceSamplePath)
+      } catch (cause) {
+        throw new TtsError(
+          'voice-sample-unreadable',
+          `The voice-clone sample at ${config.voiceSamplePath} could not be read.`,
+          cause,
+        )
+      }
+      audio = {
+        format: 'wav',
+        voice_audio: { format: 'wav', data: Buffer.from(sample).toString('base64') },
+      }
+    } else {
+      audio = { format: 'wav', voice }
+    }
+    payload = {
+      model: config.model,
+      audio,
+      messages: [{ role: 'assistant', content }],
+    }
   }
 
-  const payload = {
-    model: config.model,
-    audio,
-    messages: [{ role: 'assistant', content }],
-  }
   const endpoint = `${config.baseUrl.replace(/\/+$/, '')}/chat/completions`
   let response: Response
   try {
@@ -204,6 +249,41 @@ export async function synthesizeSpeech(
   const data = decodeAudioData(body)
   if (isRiffWav(data)) return data
   return wrapPcmAsWav(data)
+}
+
+/**
+ * Synthesize with the configured mode, falling back to preset TTS when the
+ * voice-design call fails upstream. Local failures (no key, empty text,
+ * unreadable clone sample) are never retried — a second call cannot fix them.
+ * @param config - resolved engine configuration.
+ * @param request - text and overrides; `mode` may override the configured one.
+ * @param deps - transport and filesystem seam.
+ * @returns the WAV bytes plus the model/mode that actually produced them.
+ * @throws {TtsError} when both paths fail, or when the failure is local.
+ */
+export async function synthesizeWithFallback(
+  config: TtsEngineConfig,
+  request: TtsSynthesis,
+  deps: TtsEngineDeps = nodeDeps,
+): Promise<SynthesisResult> {
+  const mode = request.mode ?? config.mode
+  if (mode === 'tts') {
+    const wav = await synthesizeSpeech({ ...config, mode: 'tts' }, request, deps)
+    return { wav, model: config.model, mode: 'tts', fallback: false }
+  }
+  try {
+    const wav = await synthesizeSpeech({ ...config, mode: 'voicedesign' }, request, deps)
+    return { wav, model: VOICE_DESIGN_MODEL, mode: 'voicedesign', fallback: false }
+  } catch (error) {
+    if (!(error instanceof TtsError) || !isRetryable(error.code)) throw error
+    const wav = await synthesizeSpeech({ ...config, mode: 'tts' }, request, deps)
+    return { wav, model: config.model, mode: 'tts', fallback: true }
+  }
+}
+
+/** Provider/transport failures worth one retry through the other path. */
+function isRetryable(code: TtsErrorCode): boolean {
+  return code === 'upstream-error' || code === 'timeout' || code === 'invalid-audio'
 }
 
 /**

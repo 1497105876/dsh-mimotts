@@ -40,7 +40,11 @@ export interface TtsSettingsState extends SettingsFormShell {
   apiKeyEnv: string | undefined
   /** Endpoint base. */
   baseUrl: SettingsFieldState
-  /** Model id. */
+  /** Synthesis mode. */
+  mode: SettingsFieldState
+  /** Voice-design prompt. */
+  voiceDesignPrompt: SettingsFieldState
+  /** Fallback model id. */
   model: SettingsFieldState
   /** Preset voice. */
   voice: SettingsFieldState
@@ -78,6 +82,8 @@ const API_KEY_CONTROL = 'apiKey'
 /** Section fields the card edits; `apiKeyEnv` stays a read-only ref name. */
 const SECTION_SPECS = [
   settingsTextField('baseUrl'),
+  settingsTextField('mode'),
+  settingsTextField('voiceDesignPrompt'),
   settingsTextField('model'),
   settingsTextField('voice'),
   settingsTextField('voiceSamplePath'),
@@ -158,6 +164,8 @@ export class TtsSettingsController {
       apiKeyConfigured: this.status.getSnapshot().configured,
       apiKeyEnv: this.scope.getSnapshot().value?.apiKeyEnv,
       baseUrl: this.form.field('baseUrl'),
+      mode: this.form.field('mode'),
+      voiceDesignPrompt: this.form.field('voiceDesignPrompt'),
       model: this.form.field('model'),
       voice: this.form.field('voice'),
       voiceSamplePath: this.form.field('voiceSamplePath'),

@@ -9,7 +9,7 @@
  * clip. Raw PCM responses are wrapped as WAV so the browser can seek.
  * @module dsh-mimotts/tts
  */
-import type { TtsErrorCode } from './settings.ts';
+import type { TtsErrorCode, TtsMode } from './settings.ts';
 /** A synthesis failure carrying a stable, UI-mappable code. */
 export declare class TtsError extends Error {
     readonly code: TtsErrorCode;
@@ -27,7 +27,11 @@ export interface TtsEngineConfig {
     apiKey: string;
     /** Endpoint base; `/chat/completions` is appended. */
     baseUrl: string;
-    /** Model id. */
+    /** Which path to try first; `tts` is the automatic fallback. */
+    mode: TtsMode;
+    /** Voice-design prompt sent as the `user` message in design mode. */
+    voiceDesignPrompt: string;
+    /** Fallback model id, used in TTS mode. */
     model: string;
     /** Preset voice used when no clone sample applies. */
     voice: string;
@@ -44,10 +48,25 @@ export interface TtsEngineConfig {
 export interface TtsSynthesis {
     /** Raw text; normalized to speakable text before synthesis. */
     text: string;
+    /** Explicit path for one call; falls back to the engine's configured mode. */
+    mode?: TtsMode | undefined;
+    /** Explicit design prompt for one call; falls back to the engine's prompt. */
+    voiceDesignPrompt?: string | undefined;
     /** Style override; falls back to the configured default. */
     style?: string | undefined;
     /** Preset-voice override; falls back to the configured default. */
     voice?: string | undefined;
+}
+/** Result of a synthesis attempt, including the path that actually produced it. */
+export interface SynthesisResult {
+    /** Complete WAV file. */
+    wav: Uint8Array;
+    /** Model id that produced the audio. */
+    model: string;
+    /** Path that produced the audio. */
+    mode: TtsMode;
+    /** True when design mode failed and the fallback TTS path succeeded. */
+    fallback: boolean;
 }
 /** Injection seam for tests: transport and voice-sample loading. */
 export interface TtsEngineDeps {
@@ -66,6 +85,8 @@ export interface TtsEngineDeps {
 export declare function resolveEngineConfig(section: {
     apiKey?: string | undefined;
     baseUrl?: string | undefined;
+    mode?: string | undefined;
+    voiceDesignPrompt?: string | undefined;
     model?: string | undefined;
     voice?: string | undefined;
     voiceSamplePath?: string | undefined;
@@ -74,15 +95,28 @@ export declare function resolveEngineConfig(section: {
     timeoutMs?: number | undefined;
 }): TtsEngineConfig;
 /**
- * Synthesize one text into WAV audio.
+ * Synthesize one text into WAV audio through a single provider call.
  *
- * The text is normalized first (Markdown decoration is never spoken), then
- * clamped to the configured budget — a long reply speaks its opening rather
- * than being refused.
- * @param config - resolved engine configuration.
- * @param request - text and optional style/voice overrides.
+ * In `voicedesign` mode the prompt is the `user` message and the normalized
+ * text is the `assistant` message, with no `audio.voice` field — the shape
+ * MiMo's voice-design model requires. In `tts` mode the original preset/clone
+ * request shape is kept, so the fallback path stays byte-for-byte compatible
+ * with the previously tested engine.
+ * @param config - resolved engine configuration; `mode` selects the payload.
+ * @param request - text and optional overrides.
  * @param deps - transport and filesystem seam; defaults to real `fetch`/`fs`.
  * @returns a complete WAV file.
  * @throws {TtsError} when the request is unusable or the provider fails.
  */
 export declare function synthesizeSpeech(config: TtsEngineConfig, request: TtsSynthesis, deps?: TtsEngineDeps): Promise<Uint8Array>;
+/**
+ * Synthesize with the configured mode, falling back to preset TTS when the
+ * voice-design call fails upstream. Local failures (no key, empty text,
+ * unreadable clone sample) are never retried — a second call cannot fix them.
+ * @param config - resolved engine configuration.
+ * @param request - text and overrides; `mode` may override the configured one.
+ * @param deps - transport and filesystem seam.
+ * @returns the WAV bytes plus the model/mode that actually produced them.
+ * @throws {TtsError} when both paths fail, or when the failure is local.
+ */
+export declare function synthesizeWithFallback(config: TtsEngineConfig, request: TtsSynthesis, deps?: TtsEngineDeps): Promise<SynthesisResult>;

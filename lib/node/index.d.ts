@@ -22,7 +22,11 @@ export interface Config {
     apiKeyEnv: Volatile<string | undefined>;
     /** Endpoint base; `/chat/completions` is appended. */
     baseUrl: Volatile<string | undefined>;
-    /** MiMo TTS model id. */
+    /** Synthesis mode: voice design first, or preset TTS directly. */
+    mode: Volatile<string | undefined>;
+    /** Voice-design prompt sent as the `user` message. */
+    voiceDesignPrompt: Volatile<string | undefined>;
+    /** Fallback TTS model id. */
     model: Volatile<string | undefined>;
     /** Preset voice name used when no clone sample is configured. */
     voice: Volatile<string | undefined>;
@@ -38,6 +42,8 @@ export interface Config {
 export declare const Config: z<Schemastery.ObjectS<NoInfer<{
     apiKeyEnv: z<string, string, "volatile-defined">;
     baseUrl: z<string, string, "volatile-defined">;
+    mode: z<"voicedesign" | "tts", "voicedesign" | "tts", "volatile-defined">;
+    voiceDesignPrompt: z<string, string, "volatile-defined">;
     model: z<string, string, "volatile-defined">;
     voice: z<string, string, "volatile-defined">;
     voiceSamplePath: z<string, string, "volatile">;
@@ -47,6 +53,8 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
 }>>, Schemastery.ObjectT<NoInfer<{
     apiKeyEnv: z<string, string, "volatile-defined">;
     baseUrl: z<string, string, "volatile-defined">;
+    mode: z<"voicedesign" | "tts", "voicedesign" | "tts", "volatile-defined">;
+    voiceDesignPrompt: z<string, string, "volatile-defined">;
     model: z<string, string, "volatile-defined">;
     voice: z<string, string, "volatile-defined">;
     voiceSamplePath: z<string, string, "volatile">;

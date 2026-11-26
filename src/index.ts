@@ -22,11 +22,12 @@ import type {} from '@deepseek-ai/dsh-settings'
 import z from '@deepseek-ai/schemastery'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import {
-  DEFAULT_BASE_URL, DEFAULT_CREDENTIAL_REF, DEFAULT_MAX_CHARS, DEFAULT_MODEL, DEFAULT_TIMEOUT_MS, DEFAULT_VOICE,
+  DEFAULT_BASE_URL, DEFAULT_CREDENTIAL_REF, DEFAULT_MAX_CHARS, DEFAULT_MODE, DEFAULT_MODEL,
+  DEFAULT_TIMEOUT_MS, DEFAULT_VOICE, DEFAULT_VOICE_DESIGN_PROMPT, VOICE_DESIGN_MODEL,
   MIMOTTS_RECORDING_HEADER, MIMOTTS_RECORDINGS_PATH, MIMOTTS_STATUS_PATH, MIMOTTS_SYNTHESIZE_PATH,
 } from './settings.ts'
-import type { TtsErrorBody, TtsRecordingsIndex, TtsStatusView, TtsSynthesizeRequest } from './settings.ts'
-import { resolveEngineConfig, synthesizeSpeech, TtsError } from './tts.ts'
+import type { TtsErrorBody, TtsMode, TtsRecordingsIndex, TtsStatusView, TtsSynthesizeRequest } from './settings.ts'
+import { resolveEngineConfig, synthesizeWithFallback, TtsError } from './tts.ts'
 import { createSayTool } from './tool.ts'
 import {
   addVersion, deleteVersion, hasVersion, listRecordings, resynthesize, versionFilePath,
@@ -41,7 +42,11 @@ export interface Config {
   apiKeyEnv: Volatile<string | undefined>
   /** Endpoint base; `/chat/completions` is appended. */
   baseUrl: Volatile<string | undefined>
-  /** MiMo TTS model id. */
+  /** Synthesis mode: voice design first, or preset TTS directly. */
+  mode: Volatile<string | undefined>
+  /** Voice-design prompt sent as the `user` message. */
+  voiceDesignPrompt: Volatile<string | undefined>
+  /** Fallback TTS model id. */
   model: Volatile<string | undefined>
   /** Preset voice name used when no clone sample is configured. */
   voice: Volatile<string | undefined>
@@ -58,6 +63,8 @@ export interface Config {
 export const Config = z.object({
   apiKeyEnv: z.string().role('credential-ref').default(DEFAULT_CREDENTIAL_REF).volatile(),
   baseUrl: z.string().default(DEFAULT_BASE_URL).volatile(),
+  mode: z.union([z.const('voicedesign'), z.const('tts')]).default(DEFAULT_MODE).volatile(),
+  voiceDesignPrompt: z.string().default(DEFAULT_VOICE_DESIGN_PROMPT).volatile(),
   model: z.string().default(DEFAULT_MODEL).volatile(),
   voice: z.string().default(DEFAULT_VOICE).volatile(),
   voiceSamplePath: z.string().volatile(),
@@ -95,6 +102,8 @@ async function resolveEngineSnapshot(ctx: Context, config: Config): Promise<Retu
   return resolveEngineConfig({
     apiKey,
     baseUrl: config.baseUrl.get(),
+    mode: config.mode.get(),
+    voiceDesignPrompt: config.voiceDesignPrompt.get(),
     model: config.model.get(),
     voice: config.voice.get(),
     voiceSamplePath: config.voiceSamplePath.get(),
@@ -128,10 +137,10 @@ export function apply(ctx: Context, config: Config): void {
       const dispose = tools.register(createSayTool({
         synthesize: async (request) => {
           const engine = await resolveEngineSnapshot(ctx, config)
-          const wav = await synthesizeSpeech(engine, request)
-          const style = (request.style ?? '').trim() || engine.style
-          const voice = (request.voice ?? '').trim() || engine.voice
-          return { wav, model: engine.model, style, voice }
+          const outcome = await synthesizeWithFallback(engine, request)
+          const style = outcome.mode === 'voicedesign' ? '' : (request.style ?? '').trim() || engine.style
+          const voice = outcome.mode === 'voicedesign' ? '' : (request.voice ?? '').trim() || engine.voice
+          return { wav: outcome.wav, model: outcome.model, style, voice }
         },
         // 同一份音频再进一次录音历史，设置页里可以回放对比
         persist: async (request, outcome) => {
@@ -188,7 +197,8 @@ export function apply(ctx: Context, config: Config): void {
             : false
           const status: TtsStatusView = {
             configured: engine.apiKey !== '',
-            model: engine.model,
+            mode: engine.mode,
+            model: engine.mode === 'voicedesign' ? VOICE_DESIGN_MODEL : engine.model,
             voice: engine.voice,
             hasVoiceSample,
             baseUrl: engine.baseUrl,
@@ -220,11 +230,15 @@ export function apply(ctx: Context, config: Config): void {
           }
           const engine = await resolveEngineSnapshot(ctx, config)
           try {
-            const wav = await synthesizeSpeech(engine, {
+            const outcome = await synthesizeWithFallback(engine, {
               text: request.text,
+              mode: request.mode === 'tts' || request.mode === 'voicedesign'
+                ? request.mode as TtsMode : undefined,
+              voiceDesignPrompt: typeof request.voiceDesignPrompt === 'string' ? request.voiceDesignPrompt : undefined,
               style: typeof request.style === 'string' ? request.style : undefined,
               voice: typeof request.voice === 'string' ? request.voice : undefined,
             })
+            const wav = outcome.wav
             res.statusCode = 200
             res.setHeader('content-type', 'audio/wav')
             res.setHeader('cache-control', 'no-store')
@@ -277,15 +291,19 @@ export function apply(ctx: Context, config: Config): void {
           }
           const engine = await resolveEngineSnapshot(ctx, config)
           try {
-            const wav = await synthesizeSpeech(engine, {
+            const outcome = await synthesizeWithFallback(engine, {
               text: request.text,
+              mode: request.mode === 'tts' || request.mode === 'voicedesign'
+                ? request.mode as TtsMode : undefined,
+              voiceDesignPrompt: typeof request.voiceDesignPrompt === 'string' ? request.voiceDesignPrompt : undefined,
               style: typeof request.style === 'string' ? request.style : undefined,
               voice: typeof request.voice === 'string' ? request.voice : undefined,
             })
-            const style = (typeof request.style === 'string' ? request.style : '').trim() || engine.style
-            const voice = (typeof request.voice === 'string' ? request.voice : '').trim() || engine.voice
+            const wav = outcome.wav
+            const style = outcome.mode === 'voicedesign' ? '' : (typeof request.style === 'string' ? request.style : '').trim() || engine.style
+            const voice = outcome.mode === 'voicedesign' ? '' : (typeof request.voice === 'string' ? request.voice : '').trim() || engine.voice
             const { recording, version } = await addVersion(
-              request.text, style || undefined, voice || undefined, engine.model, wav,
+              request.text, style || undefined, voice || undefined, outcome.model, wav,
             )
             res.statusCode = 200
             res.setHeader('content-type', 'audio/wav')
@@ -331,9 +349,13 @@ export function apply(ctx: Context, config: Config): void {
           }
           const engine = await resolveEngineSnapshot(ctx, config)
           try {
-            const wav = await synthesizeSpeech(engine, { text: recording.text })
+            const outcome = await synthesizeWithFallback(engine, { text: recording.text })
             const added = await resynthesize(
-              recId, engine.style || undefined, engine.voice || undefined, engine.model, wav,
+              recId,
+              outcome.mode === 'voicedesign' ? undefined : engine.style || undefined,
+              outcome.mode === 'voicedesign' ? undefined : engine.voice || undefined,
+              outcome.model,
+              outcome.wav,
             )
             if (added === undefined) {
               sendError(res, 404, { error: { code: 'bad-request', message: 'Recording vanished.' } })

@@ -26,7 +26,11 @@ export interface TtsSettingsState extends SettingsFormShell {
     apiKeyEnv: string | undefined;
     /** Endpoint base. */
     baseUrl: SettingsFieldState;
-    /** Model id. */
+    /** Synthesis mode. */
+    mode: SettingsFieldState;
+    /** Voice-design prompt. */
+    voiceDesignPrompt: SettingsFieldState;
+    /** Fallback model id. */
     model: SettingsFieldState;
     /** Preset voice. */
     voice: SettingsFieldState;

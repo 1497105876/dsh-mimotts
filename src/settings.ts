@@ -31,8 +31,23 @@ export const MIMOTTS_SYNTHESIZE_PATH = `${MIMOTTS_API_PREFIX}/synthesize`
 /** MiMo platform endpoint base; `/chat/completions` is appended. */
 export const DEFAULT_BASE_URL = 'https://api.xiaomimimo.com/v1'
 
-/** MiMo TTS model id. */
+/** MiMo preset-voice / fallback TTS model id. */
 export const DEFAULT_MODEL = 'mimo-v2.5-tts'
+
+/** MiMo voice-design model id; used whenever the design mode is active. */
+export const VOICE_DESIGN_MODEL = 'mimo-v2.5-tts-voicedesign'
+
+/** Which synthesis path runs first; `tts` is the automatic fallback. */
+export type TtsMode = 'voicedesign' | 'tts'
+
+/** Default synthesis mode: design the voice from a prompt. */
+export const DEFAULT_MODE: TtsMode = 'voicedesign'
+
+/**
+ * Default voice-design prompt. The user's fixed voice description; the card
+ * can override it, but this is what every synthesis uses unless changed.
+ */
+export const DEFAULT_VOICE_DESIGN_PROMPT = '高中女生，干净清甜真人少女声，有气口呼吸偶尔吞音，不是播音腔，像真人在耳边说话，软软鼻音咬字利落，语速偏快句尾自然软下来，元气弹跳声音落地不飘，情绪变化特别明显：讲喜欢的东西越讲越起劲，被夸会变小声音含笑道嘟囔，笑起来不管不顾笑到岔气，偶尔“诶”“真的假的”脱口而出，对喜欢的人不自觉放软带害羞，嘴硬时小声嘀咕，鼓起勇气才凑近说悄悄话，校园初恋清新风格，夏日午后走廊和风。'
 
 /** Preset voice used when no clone sample is configured. */
 export const DEFAULT_VOICE = 'mimo_default'
@@ -60,7 +75,11 @@ export interface TtsSettings {
   apiKeyEnv?: string | undefined
   /** Endpoint base; blank inherits {@link DEFAULT_BASE_URL}. */
   baseUrl?: string | undefined
-  /** Model id; blank inherits {@link DEFAULT_MODEL}. */
+  /** Synthesis mode; blank inherits {@link DEFAULT_MODE}. */
+  mode?: string | undefined
+  /** Voice-design prompt; blank inherits {@link DEFAULT_VOICE_DESIGN_PROMPT}. */
+  voiceDesignPrompt?: string | undefined
+  /** Model id used by the fallback TTS path; blank inherits {@link DEFAULT_MODEL}. */
   model?: string | undefined
   /** Preset voice name; blank inherits {@link DEFAULT_VOICE}. */
   voice?: string | undefined
@@ -78,9 +97,11 @@ export interface TtsSettings {
 export interface TtsStatusView {
   /** Whether the Host resolves a non-empty API key. */
   configured: boolean
-  /** Effective model id. */
+  /** Effective synthesis mode. */
+  mode: TtsMode
+  /** Effective model id: the design model in design mode, else `model`. */
   model: string
-  /** Effective preset voice. */
+  /** Effective preset voice (meaningful on the fallback path). */
   voice: string
   /** Whether the configured voice-clone sample is present on the Host. */
   hasVoiceSample: boolean
@@ -111,6 +132,10 @@ export interface TtsErrorBody {
 export interface TtsSynthesizeRequest {
   /** Text to speak. Markdown is normalized Host-side before synthesis. */
   text: string
+  /** Mode override for auditioning unsaved edits; blank inherits the configured mode. */
+  mode?: string | undefined
+  /** Voice-design prompt override for auditioning unsaved edits. */
+  voiceDesignPrompt?: string | undefined
   /** Style override (e.g. `开心`, `语速慢`); blank inherits the configured default. */
   style?: string | undefined
   /** Preset-voice override; blank inherits the configured default. */

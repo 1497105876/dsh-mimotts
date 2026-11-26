@@ -18,7 +18,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   SettingsForm, SettingsSecretField, SettingsValueField,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import { AUDITION_TEXT, DEFAULT_VOICE } from '../settings.ts'
+import {
+  AUDITION_TEXT, DEFAULT_MODE, DEFAULT_VOICE, DEFAULT_VOICE_DESIGN_PROMPT,
+} from '../settings.ts'
+import type { TtsMode } from '../settings.ts'
 import { TtsClientError } from './api.ts'
 import { errorKeyFor } from './SpeakAction.tsx'
 import type { MimottsLocaleKey } from './locales.ts'
@@ -71,12 +74,17 @@ export function BundleConfigCard({ view, useForm, edit, resetField, save, discar
     toggle()
   }, [sampleUrl, toggle])
 
+  const modeDraft = (state.mode.text.trim() || DEFAULT_MODE) as TtsMode
+  const promptDraft = state.voiceDesignPrompt.text.trim() || DEFAULT_VOICE_DESIGN_PROMPT
+
   const audition = useCallback(() => {
     if (busy) return
     setBusy(true)
     setFailure(null)
     void synthesize({
       text: AUDITION_TEXT,
+      mode: modeDraft,
+      voiceDesignPrompt: modeDraft === 'voicedesign' ? promptDraft : undefined,
       style: state.style.text.trim() === '' ? undefined : state.style.text,
       voice: state.voice.text.trim() === '' ? undefined : state.voice.text,
     }).then((blob) => {
@@ -90,7 +98,7 @@ export function BundleConfigCard({ view, useForm, edit, resetField, save, discar
       setBusy(false)
       setFailure(error instanceof TtsClientError ? error : new TtsClientError('generic', String(error)))
     })
-  }, [busy, state.style.text, state.voice.text, synthesize])
+  }, [busy, modeDraft, promptDraft, state.style.text, state.voice.text, synthesize])
 
   if (view !== 'page') return null
   const disabled = !state.writable
@@ -141,6 +149,50 @@ export function BundleConfigCard({ view, useForm, edit, resetField, save, discar
         onEdit={(text) => { edit('baseUrl', text) }}
         onReset={() => { resetField('baseUrl') }}
       />
+      <div className="mimotts-selectField">
+        <label className="mimotts-selectLabel" htmlFor="mimotts-mode-select">{t('mode')}</label>
+        <select
+          id="mimotts-mode-select"
+          className="mimotts-select"
+          disabled={disabled}
+          value={modeDraft}
+          onChange={(event) => { edit('mode', event.target.value) }}
+        >
+          <option value="voicedesign">{t('modeDesign')}</option>
+          <option value="tts">{t('modeTts')}</option>
+        </select>
+        <p className="mimotts-auditionHint">{t('modeHint')}</p>
+      </div>
+      {modeDraft === 'voicedesign'
+        ? (
+          <div className="mimotts-textareaField">
+            <label className="mimotts-selectLabel" htmlFor="mimotts-prompt">{t('voiceDesignPrompt')}</label>
+            <textarea
+              id="mimotts-prompt"
+              className="mimotts-textarea"
+              disabled={disabled}
+              rows={5}
+              value={promptDraft}
+              onChange={(event) => { edit('voiceDesignPrompt', event.target.value) }}
+            />
+            <div className="mimotts-textareaFoot">
+              <p className="mimotts-auditionHint">{t('voiceDesignPromptHint')}</p>
+              {state.voiceDesignPrompt.overridden
+                ? (
+                  <button
+                    type="button"
+                    className="mimotts-recButton"
+                    disabled={disabled}
+                    onClick={() => { resetField('voiceDesignPrompt') }}
+                  >
+                    {t('reset')}
+                  </button>
+                )
+                : null}
+            </div>
+          </div>
+        )
+        : null}
       <SettingsValueField
         id="mimotts-model"
         label={t('model')}
