@@ -8,11 +8,12 @@
  */
 
 import {
-  MIMOTTS_RECORDING_HEADER, MIMOTTS_RECORDINGS_PATH, MIMOTTS_STATUS_PATH, MIMOTTS_SYNTHESIZE_PATH,
-  MIMOTTS_VOICES_PATH,
+  MIMOTTS_CLONE_SAMPLES_PATH, MIMOTTS_RECORDING_HEADER, MIMOTTS_RECORDINGS_PATH,
+  MIMOTTS_STATUS_PATH, MIMOTTS_SYNTHESIZE_PATH, MIMOTTS_VOICES_PATH,
 } from '../settings.ts'
 import type {
-  SavedVoice, SavedVoicesIndex, TtsErrorCode, TtsRecordingsIndex, TtsStatusView, TtsSynthesizeRequest,
+  CloneSample, CloneSamplesIndex, SavedVoice, SavedVoicesIndex, TtsErrorCode,
+  TtsRecordingsIndex, TtsStatusView, TtsSynthesizeRequest,
 } from '../settings.ts'
 
 /** A synthesize failure carrying the Host's stable code. */
@@ -211,5 +212,37 @@ export async function deleteVoice(id: string): Promise<void> {
   const response = await fetch(`${MIMOTTS_VOICES_PATH}?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
   if (!response.ok && response.status !== 204) {
     throw new TtsClientError('generic', `delete voice failed with HTTP ${response.status}`)
+  }
+}
+
+/** List clone-reference samples, newest first. */
+export async function fetchCloneSamples(): Promise<CloneSamplesIndex> {
+  const response = await fetch(MIMOTTS_CLONE_SAMPLES_PATH, { method: 'GET', cache: 'no-store' })
+  if (!response.ok) throw new TtsClientError('generic', `clone samples request failed with HTTP ${response.status}`)
+  return await response.json() as CloneSamplesIndex
+}
+
+/** Copy a local audio file into the sample library and register it. */
+export async function saveCloneSample(sourcePath: string, name: string): Promise<CloneSample> {
+  let response: Response
+  try {
+    response = await fetch(MIMOTTS_CLONE_SAMPLES_PATH, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: sourcePath, name }),
+    })
+  } catch (error) {
+    throw new TtsClientError('generic', error instanceof Error ? error.message : String(error))
+  }
+  if (response.ok) return await response.json() as CloneSample
+  const detail = await response.text().catch(() => '')
+  throw new TtsClientError('generic', detail || `save sample failed with HTTP ${response.status}`)
+}
+
+/** Delete one clone-reference sample by id. */
+export async function deleteCloneSample(id: string): Promise<void> {
+  const response = await fetch(`${MIMOTTS_CLONE_SAMPLES_PATH}?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
+  if (!response.ok && response.status !== 204) {
+    throw new TtsClientError('generic', `delete sample failed with HTTP ${response.status}`)
   }
 }

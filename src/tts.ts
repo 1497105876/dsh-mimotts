@@ -15,7 +15,7 @@ import { clampText, toSpeakableText } from './normalize.ts'
 import { isRiffWav, wrapPcmAsWav } from './wav.ts'
 import {
   DEFAULT_BASE_URL, DEFAULT_MAX_CHARS, DEFAULT_MODE, DEFAULT_MODEL, DEFAULT_TIMEOUT_MS,
-  DEFAULT_VOICE, DEFAULT_VOICE_DESIGN_PROMPT, VOICE_DESIGN_MODEL,
+  DEFAULT_VOICE, DEFAULT_VOICE_DESIGN_PROMPT, VOICE_CLONE_MODEL, VOICE_DESIGN_MODEL,
 } from './settings.ts'
 import type { TtsErrorCode, TtsMode } from './settings.ts'
 
@@ -48,10 +48,12 @@ export interface TtsEngineConfig {
   voiceDesignPrompt: string
   /** Fallback model id, used in TTS mode. */
   model: string
-  /** Preset voice used when no clone sample applies. */
+  /** Preset voice used outside clone mode. */
   voice: string
-  /** Host-local WAV used as the voice-clone reference; empty uses the preset voice. */
-  voiceSamplePath: string
+  /** Absolute path of the selected reference audio; set only in clone mode. */
+  cloneSamplePath: string
+  /** MIME type of the selected reference audio. */
+  cloneSampleMime: string
   /** Default style phrase prepended as `<style>…</style>`; empty speaks neutrally. */
   style: string
   /** Longest accepted text, in characters. */
@@ -111,7 +113,8 @@ export function resolveEngineConfig(section: {
   mode?: string | undefined
   voiceDesignPrompt?: string | undefined
   voice?: string | undefined
-  voiceSamplePath?: string | undefined
+  cloneSamplePath?: string | undefined
+  cloneSampleMime?: string | undefined
   style?: string | undefined
   maxChars?: number | undefined
   timeoutMs?: number | undefined
@@ -121,11 +124,12 @@ export function resolveEngineConfig(section: {
     apiKey: (section.apiKey ?? '').trim(),
     // Endpoint and model are fixed to MiMo; no configuration surface exists.
     baseUrl: DEFAULT_BASE_URL,
-    mode: mode === 'tts' || mode === 'voicedesign' ? mode : DEFAULT_MODE,
+    mode: mode === 'tts' || mode === 'voicedesign' || mode === 'voiceclone' ? mode : DEFAULT_MODE,
     voiceDesignPrompt: (section.voiceDesignPrompt ?? '').trim() || DEFAULT_VOICE_DESIGN_PROMPT,
     model: DEFAULT_MODEL,
     voice: (section.voice ?? '').trim() || DEFAULT_VOICE,
-    voiceSamplePath: (section.voiceSamplePath ?? '').trim(),
+    cloneSamplePath: (section.cloneSamplePath ?? '').trim(),
+    cloneSampleMime: (section.cloneSampleMime ?? '').trim() || 'audio/mpeg',
     style: (section.style ?? '').trim(),
     maxChars: typeof section.maxChars === 'number' && section.maxChars > 0
       ? Math.floor(section.maxChars)
@@ -168,8 +172,9 @@ export async function synthesizeSpeech(
     audio: Record<string, unknown>
     messages: { role: string; content: string }[]
   }
+  const style = (request.style ?? '').trim() || config.style
   if (config.mode === 'voicedesign') {
-    // 音色描述在 user，正文在 assistant，audio 里不带 voice/voice_audio。
+    // 音色描述在 user，正文在 assistant，audio 里不带 voice。
     payload = {
       model: VOICE_DESIGN_MODEL,
       audio: { format: 'wav' },
@@ -178,32 +183,36 @@ export async function synthesizeSpeech(
         { role: 'assistant', content: speakable },
       ],
     }
-  } else {
-    const style = (request.style ?? '').trim() || config.style
-    const content = style === '' ? speakable : `<style>${style}</style>${speakable}`
-    const voice = (request.voice ?? '').trim() || config.voice
-    let audio: Record<string, unknown>
-    if (config.voiceSamplePath !== '') {
-      let sample: Uint8Array
-      try {
-        sample = await deps.readVoiceSample(config.voiceSamplePath)
-      } catch (cause) {
-        throw new TtsError(
-          'voice-sample-unreadable',
-          `The voice-clone sample at ${config.voiceSamplePath} could not be read.`,
-          cause,
-        )
-      }
-      audio = {
-        format: 'wav',
-        voice_audio: { format: 'wav', data: Buffer.from(sample).toString('base64') },
-      }
-    } else {
-      audio = { format: 'wav', voice }
+  } else if (config.mode === 'voiceclone') {
+    // 官方现行协议：audio.voice = data:{mime};base64,...（旧的 voice_audio 已弃用）。
+    // user 消息可放风格指令，正文仍在 assistant。
+    if (config.cloneSamplePath === '') {
+      throw new TtsError('voice-sample-unreadable', 'No reference sample is selected for voice cloning.')
     }
+    let sample: Uint8Array
+    try {
+      sample = await deps.readVoiceSample(config.cloneSamplePath)
+    } catch (cause) {
+      throw new TtsError(
+        'voice-sample-unreadable',
+        `The voice-clone sample at ${config.cloneSamplePath} could not be read.`,
+        cause,
+      )
+    }
+    const dataUri = `data:${config.cloneSampleMime};base64,${Buffer.from(sample).toString('base64')}`
+    payload = {
+      model: VOICE_CLONE_MODEL,
+      audio: { format: 'wav', voice: dataUri },
+      messages: [
+        { role: 'user', content: style },
+        { role: 'assistant', content: speakable },
+      ],
+    }
+  } else {
+    const content = style === '' ? speakable : `<style>${style}</style>${speakable}`
     payload = {
       model: config.model,
-      audio,
+      audio: { format: 'wav', voice: (request.voice ?? '').trim() || config.voice },
       messages: [{ role: 'assistant', content }],
     }
   }
@@ -270,9 +279,18 @@ export async function synthesizeWithFallback(
     const wav = await synthesizeSpeech({ ...config, mode: 'tts' }, request, deps)
     return { wav, model: config.model, mode: 'tts', fallback: false }
   }
+  // 缺样本是本地错误，重试也救不了，直接抛给 UI 提示。
+  if (mode === 'voiceclone' && config.cloneSamplePath === '') {
+    throw new TtsError('voice-sample-unreadable', 'No reference sample is selected for voice cloning.')
+  }
   try {
-    const wav = await synthesizeSpeech({ ...config, mode: 'voicedesign' }, request, deps)
-    return { wav, model: VOICE_DESIGN_MODEL, mode: 'voicedesign', fallback: false }
+    const wav = await synthesizeSpeech({ ...config, mode }, request, deps)
+    return {
+      wav,
+      model: mode === 'voiceclone' ? VOICE_CLONE_MODEL : VOICE_DESIGN_MODEL,
+      mode,
+      fallback: false,
+    }
   } catch (error) {
     if (!(error instanceof TtsError) || !isRetryable(error.code)) throw error
     const wav = await synthesizeSpeech({ ...config, mode: 'tts' }, request, deps)

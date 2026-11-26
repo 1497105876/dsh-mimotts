@@ -30,8 +30,8 @@ export interface TtsSettingsState extends SettingsFormShell {
     voiceDesignPrompt: SettingsFieldState;
     /** Preset voice. */
     voice: SettingsFieldState;
-    /** Host-local voice-clone sample path. */
-    voiceSamplePath: SettingsFieldState;
+    /** Selected clone-sample id. */
+    cloneSampleId: SettingsFieldState;
     /** Default speaking style. */
     style: SettingsFieldState;
     /** Character budget. */

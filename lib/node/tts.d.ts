@@ -33,10 +33,12 @@ export interface TtsEngineConfig {
     voiceDesignPrompt: string;
     /** Fallback model id, used in TTS mode. */
     model: string;
-    /** Preset voice used when no clone sample applies. */
+    /** Preset voice used outside clone mode. */
     voice: string;
-    /** Host-local WAV used as the voice-clone reference; empty uses the preset voice. */
-    voiceSamplePath: string;
+    /** Absolute path of the selected reference audio; set only in clone mode. */
+    cloneSamplePath: string;
+    /** MIME type of the selected reference audio. */
+    cloneSampleMime: string;
     /** Default style phrase prepended as `<style>…</style>`; empty speaks neutrally. */
     style: string;
     /** Longest accepted text, in characters. */
@@ -87,7 +89,8 @@ export declare function resolveEngineConfig(section: {
     mode?: string | undefined;
     voiceDesignPrompt?: string | undefined;
     voice?: string | undefined;
-    voiceSamplePath?: string | undefined;
+    cloneSamplePath?: string | undefined;
+    cloneSampleMime?: string | undefined;
     style?: string | undefined;
     maxChars?: number | undefined;
     timeoutMs?: number | undefined;

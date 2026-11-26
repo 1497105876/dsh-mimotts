@@ -28,8 +28,10 @@ export declare const DEFAULT_BASE_URL = "https://api.xiaomimimo.com/v1";
 export declare const DEFAULT_MODEL = "mimo-v2.5-tts";
 /** MiMo voice-design model id; used whenever the design mode is active. */
 export declare const VOICE_DESIGN_MODEL = "mimo-v2.5-tts-voicedesign";
+/** MiMo voice-clone model id; used in clone mode. */
+export declare const VOICE_CLONE_MODEL = "mimo-v2.5-tts-voiceclone";
 /** Which synthesis path runs first; `tts` is the automatic fallback. */
-export type TtsMode = 'voicedesign' | 'tts';
+export type TtsMode = 'voicedesign' | 'voiceclone' | 'tts';
 /** Default synthesis mode: design the voice from a prompt. */
 export declare const DEFAULT_MODE: TtsMode;
 /**
@@ -63,8 +65,8 @@ export interface TtsSettings {
     voiceDesignPrompt?: string | undefined;
     /** Preset voice name; blank inherits {@link DEFAULT_VOICE}. */
     voice?: string | undefined;
-    /** Host-local WAV used as the voice-clone reference; blank uses the preset voice. */
-    voiceSamplePath?: string | undefined;
+    /** Id of the selected clone reference sample. */
+    cloneSampleId?: string | undefined;
     /** Default speaking-style phrase prepended as `<style>…</style>`. */
     style?: string | undefined;
     /** Longest accepted text, in characters. */
@@ -105,6 +107,8 @@ export interface TtsSynthesizeRequest {
     mode?: string | undefined;
     /** Voice-design prompt override for auditioning unsaved edits. */
     voiceDesignPrompt?: string | undefined;
+    /** Clone-sample id override for auditioning unsaved edits. */
+    cloneSampleId?: string | undefined;
     /** Style override (e.g. `开心`, `语速慢`); blank inherits the configured default. */
     style?: string | undefined;
     /** Preset-voice override; blank inherits the configured default. */
@@ -116,6 +120,8 @@ export declare const AUDITION_TEXT = "\u4F60\u597D\uFF0C\u8FD9\u662F MiMo \u8BED
 export declare const MIMOTTS_RECORDINGS_PATH = "/api/mimotts/recordings";
 /** Route for the hand-saved voice-description library (list / create / delete). */
 export declare const MIMOTTS_VOICES_PATH = "/api/mimotts/voices";
+/** Route for the voice-clone reference-audio library. */
+export declare const MIMOTTS_CLONE_SAMPLES_PATH = "/api/mimotts/clone-samples";
 /**
  * Response header carrying the new recording identity. Its value is the
  * base64 encoding of `JSON.stringify({ recId, verId })` so it survives the
@@ -166,4 +172,24 @@ export interface SavedVoice {
 export interface SavedVoicesIndex {
     /** Saved voices, newest first. */
     entries: SavedVoice[];
+}
+/** One saved voice-clone reference sample (metadata; audio lives on disk). */
+export interface CloneSample {
+    /** Stable id (uuid). */
+    id: string;
+    /** User-supplied display name. */
+    name: string;
+    /** On-disk file name inside the sample directory. */
+    fileName: string;
+    /** MIME type used in the `data:` URI sent to MiMo. */
+    mime: 'audio/mpeg' | 'audio/wav';
+    /** Raw file size in bytes. */
+    bytes: number;
+    /** ISO timestamp of when it was added. */
+    createdAt: string;
+}
+/** The clone-sample index returned to the browser. */
+export interface CloneSamplesIndex {
+    /** Saved samples, newest first. */
+    entries: CloneSample[];
 }

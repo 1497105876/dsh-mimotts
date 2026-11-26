@@ -44,8 +44,8 @@ export interface TtsSettingsState extends SettingsFormShell {
   voiceDesignPrompt: SettingsFieldState
   /** Preset voice. */
   voice: SettingsFieldState
-  /** Host-local voice-clone sample path. */
-  voiceSamplePath: SettingsFieldState
+  /** Selected clone-sample id. */
+  cloneSampleId: SettingsFieldState
   /** Default speaking style. */
   style: SettingsFieldState
   /** Character budget. */
@@ -80,7 +80,7 @@ const SECTION_SPECS = [
   settingsTextField('mode'),
   settingsTextField('voiceDesignPrompt'),
   settingsTextField('voice'),
-  settingsTextField('voiceSamplePath'),
+  settingsTextField('cloneSampleId'),
   settingsTextField('style'),
   settingsNumberField('maxChars'),
   settingsNumberField('timeoutMs'),
@@ -160,7 +160,7 @@ export class TtsSettingsController {
       mode: this.form.field('mode'),
       voiceDesignPrompt: this.form.field('voiceDesignPrompt'),
       voice: this.form.field('voice'),
-      voiceSamplePath: this.form.field('voiceSamplePath'),
+      cloneSampleId: this.form.field('cloneSampleId'),
       style: this.form.field('style'),
       maxChars: this.form.field('maxChars'),
       timeoutMs: this.form.field('timeoutMs'),

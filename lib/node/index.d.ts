@@ -24,10 +24,10 @@ export interface Config {
     mode: Volatile<string | undefined>;
     /** Voice-design prompt sent as the `user` message. */
     voiceDesignPrompt: Volatile<string | undefined>;
-    /** Preset voice name used when no clone sample is configured. */
+    /** Preset voice name used outside clone mode. */
     voice: Volatile<string | undefined>;
-    /** Host-local WAV (24 kHz / 16-bit / mono, 5–15 s) used as the voice-clone reference. */
-    voiceSamplePath: Volatile<string | undefined>;
+    /** Id of the selected reference sample in the clone-sample library. */
+    cloneSampleId: Volatile<string | undefined>;
     /** Default speaking-style phrase (e.g. `开心`, `语速慢`, `东北话`). */
     style: Volatile<string | undefined>;
     /** Longest text one synthesis accepts, in characters. */
@@ -37,19 +37,19 @@ export interface Config {
 }
 export declare const Config: z<Schemastery.ObjectS<NoInfer<{
     apiKeyEnv: z<string, string, "volatile-defined">;
-    mode: z<"voicedesign" | "tts", "voicedesign" | "tts", "volatile-defined">;
+    mode: z<"voicedesign" | "voiceclone" | "tts", "voicedesign" | "voiceclone" | "tts", "volatile-defined">;
     voiceDesignPrompt: z<string, string, "volatile-defined">;
     voice: z<string, string, "volatile-defined">;
-    voiceSamplePath: z<string, string, "volatile">;
+    cloneSampleId: z<string, string, "volatile">;
     style: z<string, string, "volatile">;
     maxChars: z<number, number, "volatile-defined">;
     timeoutMs: z<number, number, "volatile-defined">;
 }>>, Schemastery.ObjectT<NoInfer<{
     apiKeyEnv: z<string, string, "volatile-defined">;
-    mode: z<"voicedesign" | "tts", "voicedesign" | "tts", "volatile-defined">;
+    mode: z<"voicedesign" | "voiceclone" | "tts", "voicedesign" | "voiceclone" | "tts", "volatile-defined">;
     voiceDesignPrompt: z<string, string, "volatile-defined">;
     voice: z<string, string, "volatile-defined">;
-    voiceSamplePath: z<string, string, "volatile">;
+    cloneSampleId: z<string, string, "volatile">;
     style: z<string, string, "volatile">;
     maxChars: z<number, number, "volatile-defined">;
     timeoutMs: z<number, number, "volatile-defined">;

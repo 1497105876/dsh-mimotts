@@ -4,7 +4,7 @@ import {
   resolveEngineConfig, synthesizeSpeech, synthesizeWithFallback, TtsError,
 } from '../lib/node/tts.js'
 import {
-  DEFAULT_VOICE_DESIGN_PROMPT, VOICE_DESIGN_MODEL,
+  DEFAULT_VOICE_DESIGN_PROMPT, VOICE_CLONE_MODEL, VOICE_DESIGN_MODEL,
 } from '../lib/node/settings.js'
 import { isRiffWav } from '../lib/node/wav.js'
 
@@ -106,20 +106,38 @@ test('tts mode keeps the original preset-voice request shape', async () => {
   assert.deepEqual(payload.messages, [{ role: 'assistant', content: '<style>开心</style>内容' }])
 })
 
-test('tts mode sends a clone sample instead of a preset voice', async () => {
+test('voiceclone mode sends the sample as a data URI, not the removed voice_audio', async () => {
   const { calls, deps } = captureDeps([
     audioResponse(Buffer.from([0, 0]).toString('base64')),
   ])
   await synthesizeSpeech(
-    { ...baseConfig, mode: 'tts', voiceSamplePath: '/samples/me.wav' },
+    {
+      ...baseConfig,
+      mode: 'voiceclone',
+      cloneSamplePath: '/samples/me.mp3',
+      cloneSampleMime: 'audio/mpeg',
+      style: '温柔地说',
+    },
     { text: '内容' },
     deps,
   )
   const { payload } = calls[0]
-  assert.equal(payload.audio.voice, undefined)
-  assert.deepEqual(payload.audio.voice_audio, {
-    format: 'wav', data: Buffer.from([9, 9]).toString('base64'),
-  })
+  assert.equal(payload.model, VOICE_CLONE_MODEL)
+  assert.equal(payload.audio.voice, `data:audio/mpeg;base64,${Buffer.from([9, 9]).toString('base64')}`)
+  assert.equal(payload.audio.voice_audio, undefined)
+  assert.deepEqual(payload.messages, [
+    { role: 'user', content: '温柔地说' },
+    { role: 'assistant', content: '内容' },
+  ])
+})
+
+test('voiceclone mode refuses when no sample is selected', async () => {
+  const { calls, deps } = captureDeps([])
+  await assert.rejects(
+    () => synthesizeSpeech({ ...baseConfig, mode: 'voiceclone' }, { text: '内容' }, deps),
+    error => error instanceof TtsError && error.code === 'voice-sample-unreadable',
+  )
+  assert.equal(calls.length, 0)
 })
 
 test('a complete WAV response passes through untouched', async () => {
@@ -193,6 +211,28 @@ test('synthesizeWithFallback retries through preset TTS after an upstream failur
   assert.equal(calls[1].payload.model, 'mimo-v2.5-tts')
   assert.equal(result.mode, 'tts')
   assert.equal(result.model, 'mimo-v2.5-tts')
+  assert.equal(result.fallback, true)
+})
+
+test('synthesizeWithFallback falls back from clone to preset TTS', async () => {
+  const { calls, deps } = captureDeps([
+    jsonResponse({ error: { message: 'clone down' } }, 503),
+    audioResponse(Buffer.from([0, 0]).toString('base64')),
+  ])
+  const result = await synthesizeWithFallback(
+    {
+      ...baseConfig,
+      mode: 'voiceclone',
+      cloneSamplePath: '/samples/me.mp3',
+      cloneSampleMime: 'audio/mpeg',
+    },
+    { text: '内容' },
+    deps,
+  )
+  assert.equal(calls.length, 2)
+  assert.equal(calls[0].payload.model, VOICE_CLONE_MODEL)
+  assert.equal(calls[1].payload.model, 'mimo-v2.5-tts')
+  assert.equal(result.mode, 'tts')
   assert.equal(result.fallback, true)
 })
 

@@ -170,6 +170,8 @@ export const CSS = `
 }
 .mimotts-voiceActions { display: flex; gap: 8px; }
 .mimotts-recButtonEmpty { margin: 8px 0; font-size: 12px; color: var(--dsw-alias-label-tertiary); }
+.mimotts-sampleSave { display: flex; flex-wrap: wrap; gap: 8px; }
+.mimotts-sampleSave .mimotts-voiceNameInput { flex: 1 1 160px; }
 .mimotts-voiceSaveRow { display: flex; gap: 8px; }
 .mimotts-voiceNameInput {
   flex: 1 1 auto; min-width: 0; height: 28px; padding: 0 10px; box-sizing: border-box;

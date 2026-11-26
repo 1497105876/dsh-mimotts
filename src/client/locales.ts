@@ -22,8 +22,12 @@ export type MimottsLocaleKey =
   | 'audition' | 'auditioning' | 'auditionHint'
   | 'apiKey' | 'apiKeyHint' | 'apiKeySet' | 'apiKeyUnset' | 'apiKeyRef' | 'apiKeyRefDefault'
   | 'baseUrl' | 'baseUrlHint'
-  | 'mode' | 'modeHint' | 'modeDesign' | 'modeTts'
+  | 'mode' | 'modeHint' | 'modeDesign' | 'modeClone' | 'modeTts'
   | 'voiceDesignPrompt' | 'voiceDesignPromptHint'
+  | 'cloneSample' | 'cloneNoSample' | 'cloneManage'
+  | 'cloneSampleTitle' | 'cloneSampleHint' | 'cloneSampleEmpty' | 'cloneCurrent'
+  | 'clonePathPlaceholder' | 'cloneNamePlaceholder' | 'cloneAdd' | 'cloneSaveHint'
+  | 'cloneStyleHint'
   | 'model' | 'modelHint'
   | 'voice' | 'voiceHint'
   | 'voiceSamplePath' | 'voiceSamplePathHint'
@@ -71,11 +75,24 @@ export const en: Record<MimottsLocaleKey, string> = {
   baseUrl: 'Endpoint base',
   baseUrlHint: 'Leave blank to use https://api.xiaomimimo.com/v1; /chat/completions is appended.',
   mode: 'Synthesis mode',
-  modeHint: 'Voice design builds the voice from the prompt below; preset TTS uses the preset voice. If voice design fails, preset TTS is tried automatically.',
+  modeHint: 'Voice design builds the voice from a prompt; Voice clone imitates a reference sample; preset TTS uses a built-in voice. Any failure falls back to preset TTS.',
   modeDesign: 'Voice design (default)',
+  modeClone: 'Voice clone',
   modeTts: 'Preset TTS',
   voiceDesignPrompt: 'Voice description',
   voiceDesignPromptHint: 'Sent as the user message. Describe age, timbre, mood and pace in 1–4 sentences; leave blank to use the built-in default.',
+  cloneSample: 'Reference sample',
+  cloneSampleHint: 'Pick a saved sample from the library. The original file is copied into the plugin data directory; deleting the original will not break it.',
+  cloneNoSample: 'No sample selected',
+  cloneManage: 'Manage samples',
+  cloneSampleTitle: 'Voice-clone samples',
+  cloneSampleEmpty: 'No samples yet. Add one below with a local mp3 or wav path.',
+  cloneCurrent: 'current',
+  clonePathPlaceholder: 'Local audio path (e.g. D:\\voice.wav)',
+  cloneNamePlaceholder: 'Sample name',
+  cloneAdd: 'Add sample',
+  cloneSaveHint: 'Only mp3/wav, up to 7 MB. The file is copied; the original is untouched.',
+  cloneStyleHint: 'Optional. Directions for how the cloned voice should speak; leave blank to let the sample speak naturally.',
   model: 'Fallback model',
   modelHint: 'Used by preset TTS, including the automatic fallback; blank uses mimo-v2.5-tts.',
   voice: 'Preset voice',
@@ -150,11 +167,24 @@ export const zh: Record<MimottsLocaleKey, string> = {
   baseUrl: '接口地址',
   baseUrlHint: '留空使用 https://api.xiaomimimo.com/v1，自动追加 /chat/completions。',
   mode: '合成方式',
-  modeHint: '音色设计：用下方描述生成声音；预置音色：用选中的预置音色。音色设计失败时会自动改用预置音色重试。',
+  modeHint: '音色设计：用描述造一个声音；音色克隆：模仿一段参考音频；预置音色：用官方音色。任一种失败都会自动改用预置音色重试。',
   modeDesign: '音色设计（默认）',
+  modeClone: '音色克隆',
   modeTts: '预置音色',
   voiceDesignPrompt: '音色描述',
   voiceDesignPromptHint: '作为 user 消息发送。用 1–4 句写清年龄、质感、情绪和语速；留空则使用内置默认描述。',
+  cloneSample: '参考音频',
+  cloneSampleHint: '从样本库里选一段。添加时会把文件复制进插件数据目录，原文件删了也不影响。',
+  cloneNoSample: '未选择样本',
+  cloneManage: '管理样本',
+  cloneSampleTitle: '音色克隆样本',
+  cloneSampleEmpty: '还没有样本。在下面填本地 mp3/wav 路径添加。',
+  cloneCurrent: '当前',
+  clonePathPlaceholder: '本地音频路径，例如 D:\\voice.wav',
+  cloneNamePlaceholder: '给样本起个名字',
+  cloneAdd: '添加样本',
+  cloneSaveHint: '只支持 mp3/wav，最大 7 MB。文件会被复制一份，原文件不动。',
+  cloneStyleHint: '可选：告诉克隆出来的声音该怎么说；留空则按样本自然语气。',
   model: '兜底模型',
   modelHint: '预置音色模式及自动降级时使用；留空使用 mimo-v2.5-tts。',
   voice: '预置音色',

@@ -25,6 +25,7 @@ import type { TtsMode } from '../settings.ts'
 import { TtsClientError } from './api.ts'
 import { errorKeyFor } from './SpeakAction.tsx'
 import { VoiceHistoryModal } from './VoiceHistoryModal.tsx'
+import { CloneSampleModal } from './CloneSampleModal.tsx'
 import type { MimottsLocaleKey } from './locales.ts'
 import { PlayerBar } from './PlayerBar.tsx'
 import type { BundleConfigCardProps } from './slots.ts'
@@ -59,6 +60,7 @@ export function BundleConfigCard({ view, useForm, edit, resetField, save, discar
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<TtsClientError | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [sampleOpen, setSampleOpen] = useState(false)
   const player = useAudioPlayer(sampleUrl)
   const toggle = player.toggle
   const autoplay = useRef(false)
@@ -88,6 +90,7 @@ export function BundleConfigCard({ view, useForm, edit, resetField, save, discar
       text: AUDITION_TEXT,
       mode: modeDraft,
       voiceDesignPrompt: modeDraft === 'voicedesign' ? promptDraft : undefined,
+      cloneSampleId: modeDraft === 'voiceclone' ? state.cloneSampleId.text.trim() || undefined : undefined,
       style: state.style.text.trim() === '' ? undefined : state.style.text,
       voice: state.voice.text.trim() === '' ? undefined : state.voice.text,
     }).then((blob) => {
@@ -101,7 +104,7 @@ export function BundleConfigCard({ view, useForm, edit, resetField, save, discar
       setBusy(false)
       setFailure(error instanceof TtsClientError ? error : new TtsClientError('generic', String(error)))
     })
-  }, [busy, modeDraft, promptDraft, state.style.text, state.voice.text, synthesize])
+  }, [busy, modeDraft, promptDraft, state.cloneSampleId.text, state.style.text, state.voice.text, synthesize])
 
   if (view !== 'page') return null
   const disabled = !state.writable
@@ -136,21 +139,48 @@ export function BundleConfigCard({ view, useForm, edit, resetField, save, discar
         <p className="mimotts-auditionHint">{t('voiceHint')}</p>
       </div>
       <SettingsValueField
-        id="mimotts-voice-sample"
-        label={t('voiceSamplePath')}
-        hint={t('voiceSamplePathHint')}
+        id="mimotts-style"
+        label={t('style')}
+        hint={t('styleHint')}
         overriddenLabel={t('overridden')}
         resetLabel={t('reset')}
         invalidLabel={t('invalidNumber')}
         disabled={disabled}
-        {...state.voiceSamplePath}
-        onEdit={(text) => { edit('voiceSamplePath', text) }}
-        onReset={() => { resetField('voiceSamplePath') }}
+        {...state.style}
+        onEdit={(text) => { edit('style', text) }}
+        onReset={() => { resetField('style') }}
       />
+    </>
+  )
+
+  // 克隆模式：显示当前选中的样本 id（用户从弹窗里选）+ 风格指令。
+  const cloneFields = (
+    <>
+      <div className="mimotts-selectField">
+        <label className="mimotts-selectLabel" htmlFor="mimotts-clone-sample">{t('cloneSample')}</label>
+        <div className="mimotts-voiceButtons">
+          <input
+            id="mimotts-clone-sample"
+            className="mimotts-voiceNameInput"
+            disabled={disabled}
+            readOnly
+            value={state.cloneSampleId.text.trim() === '' ? t('cloneNoSample') : state.cloneSampleId.text}
+          />
+          <button
+            type="button"
+            className="mimotts-recButton"
+            disabled={disabled}
+            onClick={() => { setSampleOpen(true) }}
+          >
+            {t('cloneManage')}
+          </button>
+        </div>
+        <p className="mimotts-auditionHint">{t('cloneSampleHint')}</p>
+      </div>
       <SettingsValueField
-        id="mimotts-style"
+        id="mimotts-clone-style"
         label={t('style')}
-        hint={t('styleHint')}
+        hint={t('cloneStyleHint')}
         overriddenLabel={t('overridden')}
         resetLabel={t('reset')}
         invalidLabel={t('invalidNumber')}
@@ -194,6 +224,7 @@ export function BundleConfigCard({ view, useForm, edit, resetField, save, discar
           onChange={(event) => { edit('mode', event.target.value) }}
         >
           <option value="voicedesign">{t('modeDesign')}</option>
+          <option value="voiceclone">{t('modeClone')}</option>
           <option value="tts">{t('modeTts')}</option>
         </select>
         <p className="mimotts-auditionHint">{t('modeHint')}</p>
@@ -233,7 +264,7 @@ export function BundleConfigCard({ view, useForm, edit, resetField, save, discar
             </div>
           </div>
         )
-        : presetFields}
+        : modeDraft === 'voiceclone' ? cloneFields : presetFields}
       {historyOpen && designMode
         ? (
           <VoiceHistoryModal
@@ -241,6 +272,17 @@ export function BundleConfigCard({ view, useForm, edit, resetField, save, discar
             disabled={disabled}
             onPick={(prompt) => { edit('voiceDesignPrompt', prompt) }}
             onClose={() => { setHistoryOpen(false) }}
+            t={t}
+          />
+        )
+        : null}
+      {sampleOpen && modeDraft === 'voiceclone'
+        ? (
+          <CloneSampleModal
+            currentId={state.cloneSampleId.text}
+            disabled={disabled}
+            onPick={(id) => { edit('cloneSampleId', id) }}
+            onClose={() => { setSampleOpen(false) }}
             t={t}
           />
         )
@@ -253,7 +295,7 @@ export function BundleConfigCard({ view, useForm, edit, resetField, save, discar
             ? `${t('apiKeyRef')} ${state.apiKeyEnv}`
             : t('apiKeyRefDefault')}
         </p>
-        {designMode ? presetFields : null}
+        {modeDraft !== 'tts' ? presetFields : null}
         <SettingsValueField
           id="mimotts-max-chars"
           label={t('maxChars')}

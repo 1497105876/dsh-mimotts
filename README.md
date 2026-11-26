@@ -19,10 +19,11 @@
 1. **「插件」页 → @gw/dsh-mimotts 详情页的配置卡片**（官方 `plugins.bundle.config` 席位，key = 包名）
    - API Key（只写输入框：粘贴即经官方 `credentials/set` 通道存入宿主凭据存储，页面不回显；显示"已配置/未配置"，清空保存不改动已存密钥）
    - **只服务小米 MiMo**：接口地址固定 `https://api.xiaomimimo.com/v1`，模型固定 `mimo-v2.5-tts-voicedesign`（降级 `mimo-v2.5-tts`），两者都不再提供配置入口
-   - **合成方式**：音色设计（默认）或预置音色。音色设计在上游报错/超时/无音频时自动用预置音色重试一次；本地错误（没配密钥、空文本、样本读不到）不重试
+   - **合成方式**：音色设计（默认）/ 音色克隆 / 预置音色，三选一。任一种在上游报错/超时/无音频时自动用预置音色重试一次；本地错误（没配密钥、空文本、样本读不到/没选）不重试
+   - **音色克隆**：样本库弹窗里填本地 mp3/wav 路径添加，文件复制进 `<数据根>/clone-samples/`（原文件不动），选中即用；可命名、删除。样本 ≤7 MB（官方限制 base64 后 ≤10 MB）
    - **音色描述**：多行文本框，默认是一段固定的少女音描述，可改；留空回落到内置默认，旁边「恢复默认」随时可一键还原。音色设计模式下它就是请求里的 `user` 消息
    - **音色历史**：描述框旁的「历史」按钮打开小窗，列出手动保存过的音色（只在你点「保存当前」时才存，不自动保存）；选中即填回描述框，再保存卡片才生效。存的数据在 `<profile 数据目录>/mimotts-recordings/voices/`，跟语音历史同一根目录、不进 git
-   - 预置音色（**官方 9 音色下拉**：mimo_default、冰糖、茉莉、苏打、白桦、Mia、Chloe、Milo、Dean）/ 音色克隆样本（宿主本地 WAV 路径，24kHz/16bit/单声道，5–15s）、默认风格——这些只在预置音色模式及降级时生效
+   - 预置音色（**官方 9 音色下拉**：mimo_default、冰糖、茉莉、苏打、白桦、Mia、Chloe、Milo、Dean）/ 默认风格——只在预置音色模式及降级时生效
    - 单次最大字符数、请求超时
    - **试听**：用卡片当前（含未保存修改）的模式/描述/风格/音色合成一句示例，内联播放
    - 标准表单行为：脏值预览、"已覆盖/恢复默认"徽标、保存/放弃、只读部署提示
@@ -65,7 +66,7 @@ dsh-mimotts/
 │       ├── chat-text.ts    # 从 Chat snapshot 取该消息的可朗读文本
 │       ├── use-audio-player.ts  # 播放引擎（单活播放器）
 │       ├── api.ts  status.ts  slots.ts  locales.ts  styles.ts  SpeakerIcon.tsx
-├── tests/                  # 37 项单测（node --test）
+├── tests/                  # 44 项单测（node --test）
 └── scripts/
     ├── stub-e2e.mjs        # 本地桩服务端到端（无需真实密钥）
     └── live-e2e.mjs        # 真实 MiMo API 端到端（需 MIMO_API_KEY）
@@ -75,7 +76,7 @@ dsh-mimotts/
 
 ```sh
 npm install          # 装依赖（无 prepare 钩子，需手动构建）
-npm test             # 37 项单测
+npm test             # 44 项单测
 node scripts/stub-e2e.mjs
 ```
 
@@ -152,7 +153,20 @@ node scripts/pin-dsh-version.mjs <release> --dry-run  # 只预览不写文件
 }
 ```
 
-音色克隆时 `audio` 换成 `{ "format": "wav", "voice_audio": { "format": "wav", "data": "<base64 wav>" } }`。降级只在上游报错/超时/无音频时触发一次，且只发生在音色设计模式下。
+**音色克隆**：
+
+```json
+{
+  "model": "mimo-v2.5-tts-voiceclone",
+  "audio": { "format": "wav", "voice": "data:audio/mpeg;base64,<样本 base64>" },
+  "messages": [
+    { "role": "user", "content": "可选风格指令" },
+    { "role": "assistant", "content": "要说的话" }
+  ]
+}
+```
+
+注意官方现行协议是 `audio.voice` 传 `data:` URI，旧的 `voice_audio` 字段已弃用（本插件这次一并修正）。降级只在上游报错/超时/无音频时触发一次。
 
 **关于 Studio 的音色库**：官网 Studio 的 `/open-apis/tts/v2/generate` 支持把设计好的音色注册成 `voiceId` 当预置音色用，但那是带登录态的私有接口，公开 API 的 `audio.voice` 只收 9 个预置 ID。本插件走公开 API，所以采用"每次带同一段描述"的方式复现该音色；同一描述不保证跨次音色完全一致。
 
