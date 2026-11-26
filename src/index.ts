@@ -25,13 +25,17 @@ import {
   DEFAULT_BASE_URL, DEFAULT_CREDENTIAL_REF, DEFAULT_MAX_CHARS, DEFAULT_MODE, DEFAULT_MODEL,
   DEFAULT_TIMEOUT_MS, DEFAULT_VOICE, DEFAULT_VOICE_DESIGN_PROMPT, VOICE_DESIGN_MODEL,
   MIMOTTS_RECORDING_HEADER, MIMOTTS_RECORDINGS_PATH, MIMOTTS_STATUS_PATH, MIMOTTS_SYNTHESIZE_PATH,
+  MIMOTTS_VOICES_PATH,
 } from './settings.ts'
-import type { TtsErrorBody, TtsMode, TtsRecordingsIndex, TtsStatusView, TtsSynthesizeRequest } from './settings.ts'
+import type {
+  SavedVoicesIndex, TtsErrorBody, TtsMode, TtsRecordingsIndex, TtsStatusView, TtsSynthesizeRequest,
+} from './settings.ts'
 import { resolveEngineConfig, synthesizeWithFallback, TtsError } from './tts.ts'
 import { createSayTool } from './tool.ts'
 import {
   addVersion, deleteVersion, hasVersion, listRecordings, resynthesize, versionFilePath,
 } from './recordings.ts'
+import { deleteVoice, listVoices, saveVoice } from './voice-library.ts'
 
 /** Cordis plugin name used by loader diagnostics. */
 export const name = 'mimotts'
@@ -436,6 +440,59 @@ export function apply(ctx: Context, config: Config): void {
         })()
       },
     }), `dsh-mimotts: ${MIMOTTS_RECORDINGS_PATH}/file`)
+
+    // Hand-saved voice descriptions: list, create, delete. Again behind the
+    // same trust fence — a LAN request must not read or clutter the library.
+    child.effect(() => child.webServer.register({
+      kind: 'exact',
+      path: MIMOTTS_VOICES_PATH,
+      handler: (req, res) => {
+        if (fence(req, res)) return
+        if (req.method === 'GET') {
+          void listVoices().then((index: SavedVoicesIndex) => sendJson(res, 200, index))
+          return
+        }
+        if (req.method === 'POST') {
+          void (async () => {
+            const parsed = await readJsonBody(req)
+            if (parsed === undefined) {
+              sendError(res, 400, { error: { code: 'bad-request', message: 'Request body is not a JSON object.' } })
+              return
+            }
+            if (typeof parsed.name !== 'string' || typeof parsed.prompt !== 'string') {
+              sendError(res, 400, { error: { code: 'bad-request', message: '`name` and `prompt` strings are required.' } })
+              return
+            }
+            try {
+              const entry = await saveVoice(parsed.name, parsed.prompt)
+              sendJson(res, 200, entry)
+            } catch (error) {
+              sendError(res, 400, {
+                error: { code: 'bad-request', message: error instanceof Error ? error.message : String(error) },
+              })
+            }
+          })()
+          return
+        }
+        if (req.method === 'DELETE') {
+          const id = readQuery(req).get('id')
+          if (id === null) {
+            sendError(res, 400, { error: { code: 'bad-request', message: 'The `id` query is required.' } })
+            return
+          }
+          void deleteVoice(id).then((ok: boolean) => {
+            if (!ok) {
+              sendError(res, 404, { error: { code: 'bad-request', message: 'Unknown saved voice.' } })
+              return
+            }
+            res.statusCode = 204
+            res.end()
+          })
+          return
+        }
+        sendError(res, 405, { error: { code: 'bad-request', message: 'GET, POST or DELETE only.' } })
+      },
+    }), `dsh-mimotts: ${MIMOTTS_VOICES_PATH}`)
   })
 }
 

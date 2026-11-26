@@ -24,6 +24,7 @@ import {
 import type { TtsMode } from '../settings.ts'
 import { TtsClientError } from './api.ts'
 import { errorKeyFor } from './SpeakAction.tsx'
+import { VoiceHistoryModal } from './VoiceHistoryModal.tsx'
 import type { MimottsLocaleKey } from './locales.ts'
 import { PlayerBar } from './PlayerBar.tsx'
 import type { BundleConfigCardProps } from './slots.ts'
@@ -57,6 +58,7 @@ export function BundleConfigCard({ view, useForm, edit, resetField, save, discar
   const [sampleUrl, setSampleUrl] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<TtsClientError | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const player = useAudioPlayer(sampleUrl)
   const toggle = player.toggle
   const autoplay = useRef(false)
@@ -210,22 +212,39 @@ export function BundleConfigCard({ view, useForm, edit, resetField, save, discar
             />
             <div className="mimotts-textareaFoot">
               <p className="mimotts-auditionHint">{t('voiceDesignPromptHint')}</p>
-              {state.voiceDesignPrompt.overridden
-                ? (
-                  <button
-                    type="button"
-                    className="mimotts-recButton"
-                    disabled={disabled}
-                    onClick={() => { resetField('voiceDesignPrompt') }}
-                  >
-                    {t('reset')}
-                  </button>
-                )
-                : null}
+              <div className="mimotts-voiceButtons">
+                <button
+                  type="button"
+                  className="mimotts-recButton"
+                  disabled={disabled}
+                  onClick={() => { resetField('voiceDesignPrompt') }}
+                >
+                  {t('resetDefault')}
+                </button>
+                <button
+                  type="button"
+                  className="mimotts-recButton"
+                  disabled={disabled}
+                  onClick={() => { setHistoryOpen(true) }}
+                >
+                  {t('voiceHistory')}
+                </button>
+              </div>
             </div>
           </div>
         )
         : presetFields}
+      {historyOpen && designMode
+        ? (
+          <VoiceHistoryModal
+            currentPrompt={promptDraft}
+            disabled={disabled}
+            onPick={(prompt) => { edit('voiceDesignPrompt', prompt) }}
+            onClose={() => { setHistoryOpen(false) }}
+            t={t}
+          />
+        )
+        : null}
       <details className="mimotts-advanced">
         <summary className="mimotts-advancedSummary">{t('advanced')}</summary>
         <p className="mimotts-auditionHint">{t('advancedHint')}</p>

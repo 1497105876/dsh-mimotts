@@ -31,6 +31,9 @@ export type MimottsLocaleKey =
   | 'maxChars' | 'maxCharsHint'
   | 'timeoutMs' | 'timeoutMsHint'
   | 'advanced' | 'advancedHint'
+  | 'resetDefault' | 'voiceHistory' | 'voiceHistoryTitle' | 'voiceHistoryHint'
+  | 'voiceHistoryEmpty' | 'voiceUse' | 'voiceSaveCurrent' | 'voiceSaving'
+  | 'voiceNamePlaceholder' | 'voiceSaveHint' | 'close'
   | 'overridden' | 'reset' | 'invalidNumber'
   | 'readOnly' | 'unavailable' | 'save' | 'saving' | 'saveFailed'
   | 'recordings' | 'recordingsEmpty' | 'recordingsHint'
@@ -89,6 +92,17 @@ export const en: Record<MimottsLocaleKey, string> = {
   reset: 'Reset to default',
   advanced: 'Advanced settings',
   advancedHint: 'Only change these if you know what they do. Leave blank to use the defaults.',
+  resetDefault: 'Restore default',
+  voiceHistory: 'History',
+  voiceHistoryTitle: 'Saved voices',
+  voiceHistoryHint: 'Saved here only when you press Save. Pick one to fill the description box; the card is not saved until you save it.',
+  voiceHistoryEmpty: 'Nothing saved yet. Name the current description and save it below.',
+  voiceUse: 'Use this',
+  voiceSaveCurrent: 'Save current',
+  voiceSaving: 'Saving…',
+  voiceNamePlaceholder: 'Name this voice (e.g. Girl next door)',
+  voiceSaveHint: 'Saves the description currently in the card, not the last saved one.',
+  close: 'Close',
   invalidNumber: 'Enter a number, or leave blank to use the default.',
   readOnly: 'This deployment stores settings read-only.',
   unavailable: 'This plugin is not loaded, so it cannot be configured right now.',
@@ -157,6 +171,17 @@ export const zh: Record<MimottsLocaleKey, string> = {
   reset: '恢复默认',
   advanced: '高级设置',
   advancedHint: '不了解的项不要动；留空即用默认值。接口地址、兜底音色、字符数与超时都在这里。',
+  resetDefault: '恢复默认',
+  voiceHistory: '历史',
+  voiceHistoryTitle: '已存音色',
+  voiceHistoryHint: '只有点「保存当前」才会存到这里。选中一条会填进上面的描述框，仍需保存卡片才生效。',
+  voiceHistoryEmpty: '还没有保存过。给当前描述起个名字，在下面保存。',
+  voiceUse: '用这个',
+  voiceSaveCurrent: '保存当前',
+  voiceSaving: '保存中…',
+  voiceNamePlaceholder: '给这个音色起个名字，比如「邻家少女」',
+  voiceSaveHint: '保存的是卡片里现在的描述，不是上次保存的那份。',
+  close: '关闭',
   invalidNumber: '请填数字；留空表示使用默认值。',
   readOnly: '本部署的设置为只读。',
   unavailable: '该插件当前未加载，暂时无法配置。',

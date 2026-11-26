@@ -9,9 +9,10 @@
 
 import {
   MIMOTTS_RECORDING_HEADER, MIMOTTS_RECORDINGS_PATH, MIMOTTS_STATUS_PATH, MIMOTTS_SYNTHESIZE_PATH,
+  MIMOTTS_VOICES_PATH,
 } from '../settings.ts'
 import type {
-  TtsErrorCode, TtsRecordingsIndex, TtsStatusView, TtsSynthesizeRequest,
+  SavedVoice, SavedVoicesIndex, TtsErrorCode, TtsRecordingsIndex, TtsStatusView, TtsSynthesizeRequest,
 } from '../settings.ts'
 
 /** A synthesize failure carrying the Host's stable code. */
@@ -179,4 +180,36 @@ export async function deleteRecordingVersion(recId: string, verId: string): Prom
  */
 export function recordingFileUrl(recId: string, verId: string): string {
   return `${MIMOTTS_RECORDINGS_PATH}/file?rec=${encodeURIComponent(recId)}&ver=${encodeURIComponent(verId)}`
+}
+
+/** List the hand-saved voice descriptions, newest first. */
+export async function fetchVoices(): Promise<SavedVoicesIndex> {
+  const response = await fetch(MIMOTTS_VOICES_PATH, { method: 'GET', cache: 'no-store' })
+  if (!response.ok) throw new TtsClientError('generic', `voices request failed with HTTP ${response.status}`)
+  return await response.json() as SavedVoicesIndex
+}
+
+/** Save one named voice description; returns the stored entry. */
+export async function saveVoice(name: string, prompt: string): Promise<SavedVoice> {
+  let response: Response
+  try {
+    response = await fetch(MIMOTTS_VOICES_PATH, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name, prompt }),
+    })
+  } catch (error) {
+    throw new TtsClientError('generic', error instanceof Error ? error.message : String(error))
+  }
+  if (response.ok) return await response.json() as SavedVoice
+  const detail = await response.text().catch(() => '')
+  throw new TtsClientError('generic', detail || `save voice failed with HTTP ${response.status}`)
+}
+
+/** Delete one saved voice by id. */
+export async function deleteVoice(id: string): Promise<void> {
+  const response = await fetch(`${MIMOTTS_VOICES_PATH}?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
+  if (!response.ok && response.status !== 204) {
+    throw new TtsClientError('generic', `delete voice failed with HTTP ${response.status}`)
+  }
 }

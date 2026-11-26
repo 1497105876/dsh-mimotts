@@ -148,6 +148,9 @@ export const AUDITION_TEXT = '你好，这是 MiMo 语音合成的试听效果�
 /** Route prefix for persisted speech history (list / create / file). */
 export const MIMOTTS_RECORDINGS_PATH = `${MIMOTTS_API_PREFIX}/recordings`
 
+/** Route for the hand-saved voice-description library (list / create / delete). */
+export const MIMOTTS_VOICES_PATH = `${MIMOTTS_API_PREFIX}/voices`
+
 /**
  * Response header carrying the new recording identity. Its value is the
  * base64 encoding of `JSON.stringify({ recId, verId })` so it survives the
@@ -185,4 +188,22 @@ export interface TtsRecording {
 export interface TtsRecordingsIndex {
   /** Recorded texts, newest first. */
   entries: TtsRecording[]
+}
+
+/** One hand-saved voice-design description. */
+export interface SavedVoice {
+  /** Stable id (uuid). */
+  id: string
+  /** User-supplied display name. */
+  name: string
+  /** The voice-design prompt. */
+  prompt: string
+  /** ISO timestamp of when it was saved. */
+  createdAt: string
+}
+
+/** The saved-voices index returned to the browser. */
+export interface SavedVoicesIndex {
+  /** Saved voices, newest first. */
+  entries: SavedVoice[]
 }

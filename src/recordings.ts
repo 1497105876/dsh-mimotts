@@ -35,6 +35,15 @@ function recordingsDir(): string {
   return cachedDir
 }
 
+/**
+ * The shared data root for this plugin's persisted artifacts (speech takes and
+ * saved voice descriptions). Exported so the voice library lives alongside the
+ * recordings instead of growing a second profile-scoped directory.
+ */
+export function recordingsRoot(): string {
+  return recordingsDir()
+}
+
 /** The single index file mapping texts to their version trees. */
 function indexFile(): string {
   return join(recordingsDir(), 'index.json')

@@ -118,6 +118,8 @@ export interface TtsSynthesizeRequest {
 export declare const AUDITION_TEXT = "\u4F60\u597D\uFF0C\u8FD9\u662F MiMo \u8BED\u97F3\u5408\u6210\u7684\u8BD5\u542C\u6548\u679C\u3002";
 /** Route prefix for persisted speech history (list / create / file). */
 export declare const MIMOTTS_RECORDINGS_PATH = "/api/mimotts/recordings";
+/** Route for the hand-saved voice-description library (list / create / delete). */
+export declare const MIMOTTS_VOICES_PATH = "/api/mimotts/voices";
 /**
  * Response header carrying the new recording identity. Its value is the
  * base64 encoding of `JSON.stringify({ recId, verId })` so it survives the
@@ -152,4 +154,20 @@ export interface TtsRecording {
 export interface TtsRecordingsIndex {
     /** Recorded texts, newest first. */
     entries: TtsRecording[];
+}
+/** One hand-saved voice-design description. */
+export interface SavedVoice {
+    /** Stable id (uuid). */
+    id: string;
+    /** User-supplied display name. */
+    name: string;
+    /** The voice-design prompt. */
+    prompt: string;
+    /** ISO timestamp of when it was saved. */
+    createdAt: string;
+}
+/** The saved-voices index returned to the browser. */
+export interface SavedVoicesIndex {
+    /** Saved voices, newest first. */
+    entries: SavedVoice[];
 }

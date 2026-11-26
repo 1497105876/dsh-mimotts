@@ -141,6 +141,43 @@ export const CSS = `
 .mimotts-advancedSummary:hover { color: var(--dsw-alias-label-primary); }
 .mimotts-advanced:not([open]) > :not(.mimotts-advancedSummary) { display: none; }
 
+.mimotts-voiceButtons { display: flex; gap: 8px; flex: 0 0 auto; }
+
+.mimotts-modalBackdrop {
+  position: fixed; inset: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: center; padding: 24px;
+  background: rgba(0, 0, 0, 0.35);
+}
+.mimotts-modal {
+  display: flex; flex-direction: column; gap: 10px;
+  width: min(520px, 100%); max-height: min(80vh, 620px);
+  padding: 16px; box-sizing: border-box;
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-lg);
+}
+.mimotts-modalHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mimotts-modalTitle { margin: 0; font-size: 14px; font-weight: 500; color: var(--dsw-alias-label-primary); }
+.mimotts-modalBody { overflow: auto; min-height: 60px; }
+.mimotts-voiceList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.mimotts-voiceItem { padding: 10px; border: 1px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-sm); }
+.mimotts-voiceItemHead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.mimotts-voiceName { font-size: 13px; font-weight: 500; color: var(--dsw-alias-label-primary); }
+.mimotts-voiceDate { font-size: 11px; color: var(--dsw-alias-label-tertiary); }
+.mimotts-voicePrompt {
+  margin: 6px 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.mimotts-voiceActions { display: flex; gap: 8px; }
+.mimotts-recButtonEmpty { margin: 8px 0; font-size: 12px; color: var(--dsw-alias-label-tertiary); }
+.mimotts-voiceSaveRow { display: flex; gap: 8px; }
+.mimotts-voiceNameInput {
+  flex: 1 1 auto; min-width: 0; height: 28px; padding: 0 10px; box-sizing: border-box;
+  border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font-size: 12px;
+}
+.mimotts-voiceNameInput:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
+
 /* While a player is open, the message's action strip stays visible even when
    the pointer leaves the row — audio must not fade out mid-playback. The
    selector reads ui-chat's reveal attribute as a progressive enhancement: with

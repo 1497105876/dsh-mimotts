@@ -20,7 +20,8 @@
    - API Key（只写输入框：粘贴即经官方 `credentials/set` 通道存入宿主凭据存储，页面不回显；显示"已配置/未配置"，清空保存不改动已存密钥）
    - 接口地址（默认 `https://api.xiaomimimo.com/v1`）
    - **合成方式**：音色设计（默认，`mimo-v2.5-tts-voicedesign`）或预置音色（`mimo-v2.5-tts`）。音色设计在上游报错/超时/无音频时自动用预置音色重试一次；本地错误（没配密钥、空文本、样本读不到）不重试
-   - **音色描述**：多行文本框，默认是一段固定的少女音描述，可改；留空回落到内置默认。音色设计模式下它就是请求里的 `user` 消息
+   - **音色描述**：多行文本框，默认是一段固定的少女音描述，可改；留空回落到内置默认，旁边「恢复默认」随时可一键还原。音色设计模式下它就是请求里的 `user` 消息
+   - **音色历史**：描述框旁的「历史」按钮打开小窗，列出手动保存过的音色（只在你点「保存当前」时才存，不自动保存）；选中即填回描述框，再保存卡片才生效。存的数据在 `<profile 数据目录>/mimotts-recordings/voices/`，跟语音历史同一根目录、不进 git
    - 兜底模型（默认 `mimo-v2.5-tts`）、预置音色（**官方 9 音色下拉**：mimo_default、冰糖、茉莉、苏打、白桦、Mia、Chloe、Milo、Dean）/ 音色克隆样本（宿主本地 WAV 路径，24kHz/16bit/单声道，5–15s）、默认风格——这些只在预置音色模式及降级时生效
    - 单次最大字符数、请求超时
    - **试听**：用卡片当前（含未保存修改）的模式/描述/风格/音色合成一句示例，内联播放
@@ -64,7 +65,7 @@ dsh-mimotts/
 │       ├── chat-text.ts    # 从 Chat snapshot 取该消息的可朗读文本
 │       ├── use-audio-player.ts  # 播放引擎（单活播放器）
 │       ├── api.ts  status.ts  slots.ts  locales.ts  styles.ts  SpeakerIcon.tsx
-├── tests/                  # 32 项单测（node --test）
+├── tests/                  # 37 项单测（node --test）
 └── scripts/
     ├── stub-e2e.mjs        # 本地桩服务端到端（无需真实密钥）
     └── live-e2e.mjs        # 真实 MiMo API 端到端（需 MIMO_API_KEY）
@@ -74,7 +75,7 @@ dsh-mimotts/
 
 ```sh
 npm install          # 装依赖（无 prepare 钩子，需手动构建）
-npm test             # 32 项单测
+npm test             # 37 项单测
 node scripts/stub-e2e.mjs
 ```
 
