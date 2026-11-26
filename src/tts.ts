@@ -15,7 +15,7 @@ import { clampText, toSpeakableText } from './normalize.ts'
 import { isRiffWav, wrapPcmAsWav } from './wav.ts'
 import {
   DEFAULT_BASE_URL, DEFAULT_MAX_CHARS, DEFAULT_MODE, DEFAULT_MODEL, DEFAULT_TIMEOUT_MS,
-  DEFAULT_VOICE, DEFAULT_VOICE_DESIGN_PROMPT, VOICE_CLONE_MODEL, VOICE_DESIGN_MODEL,
+  DEFAULT_VOICE, DEFAULT_VOICE_DESIGN_PROMPT, MODE_CHAIN, VOICE_CLONE_MODEL, VOICE_DESIGN_MODEL,
 } from './settings.ts'
 import type { TtsErrorCode, TtsMode } from './settings.ts'
 
@@ -259,43 +259,51 @@ export async function synthesizeSpeech(
   return wrapPcmAsWav(data)
 }
 
+/** Model id behind one mode. */
+function modelFor(mode: TtsMode, config: TtsEngineConfig): string {
+  if (mode === 'voiceclone') return VOICE_CLONE_MODEL
+  if (mode === 'voicedesign') return VOICE_DESIGN_MODEL
+  return config.model
+}
+
 /**
- * Synthesize with the configured mode, falling back to preset TTS when the
- * voice-design call fails upstream. Local failures (no key, empty text,
- * unreadable clone sample) are never retried — a second call cannot fix them.
+ * Synthesize along the priority chain `clone → design → preset`, starting at
+ * the requested (or configured) mode. A local failure (no key, empty text)
+ * stops the chain — retrying cannot fix it. Two soft skips exist: clone with
+ * no sample, and design with no prompt, both fall through to the next mode
+ * because the fallback exists precisely to keep speech working.
  * @param config - resolved engine configuration.
  * @param request - text and overrides; `mode` may override the configured one.
  * @param deps - transport and filesystem seam.
- * @returns the WAV bytes plus the model/mode that actually produced them.
- * @throws {TtsError} when both paths fail, or when the failure is local.
+ * @returns the WAV bytes plus the mode that actually produced them.
+ * @throws {TtsError} when the chain is exhausted or a local error occurs.
  */
 export async function synthesizeWithFallback(
   config: TtsEngineConfig,
   request: TtsSynthesis,
   deps: TtsEngineDeps = nodeDeps,
 ): Promise<SynthesisResult> {
-  const mode = request.mode ?? config.mode
-  if (mode === 'tts') {
-    const wav = await synthesizeSpeech({ ...config, mode: 'tts' }, request, deps)
-    return { wav, model: config.model, mode: 'tts', fallback: false }
-  }
-  // 缺样本是本地错误，重试也救不了，直接抛给 UI 提示。
-  if (mode === 'voiceclone' && config.cloneSamplePath === '') {
-    throw new TtsError('voice-sample-unreadable', 'No reference sample is selected for voice cloning.')
-  }
-  try {
-    const wav = await synthesizeSpeech({ ...config, mode }, request, deps)
-    return {
-      wav,
-      model: mode === 'voiceclone' ? VOICE_CLONE_MODEL : VOICE_DESIGN_MODEL,
-      mode,
-      fallback: false,
+  const requested = request.mode ?? config.mode
+  const start = MODE_CHAIN.indexOf(requested)
+  const chain = MODE_CHAIN.slice(start === -1 ? 0 : start)
+  let lastFailure: TtsError | undefined
+
+  for (const [index, mode] of chain.entries()) {
+    // 缺样本/缺描述不算上游失败，直接落到下一级，别让整条链死在这里。
+    if (mode === 'voiceclone' && config.cloneSamplePath === '') {
+      lastFailure = new TtsError('voice-sample-unreadable', 'No reference sample is selected for voice cloning.')
+      continue
     }
-  } catch (error) {
-    if (!(error instanceof TtsError) || !isRetryable(error.code)) throw error
-    const wav = await synthesizeSpeech({ ...config, mode: 'tts' }, request, deps)
-    return { wav, model: config.model, mode: 'tts', fallback: true }
+    try {
+      const wav = await synthesizeSpeech({ ...config, mode }, request, deps)
+      return { wav, model: modelFor(mode, config), mode, fallback: index > 0 }
+    } catch (error) {
+      if (!(error instanceof TtsError)) throw error
+      lastFailure = error
+      if (!isRetryable(error.code)) throw error
+    }
   }
+  throw lastFailure ?? new TtsError('upstream-error', 'No synthesis path succeeded.')
 }
 
 /** Provider/transport failures worth one retry through the other path. */

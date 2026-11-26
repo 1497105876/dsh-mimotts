@@ -111,13 +111,15 @@ export declare function resolveEngineConfig(section: {
  */
 export declare function synthesizeSpeech(config: TtsEngineConfig, request: TtsSynthesis, deps?: TtsEngineDeps): Promise<Uint8Array>;
 /**
- * Synthesize with the configured mode, falling back to preset TTS when the
- * voice-design call fails upstream. Local failures (no key, empty text,
- * unreadable clone sample) are never retried — a second call cannot fix them.
+ * Synthesize along the priority chain `clone → design → preset`, starting at
+ * the requested (or configured) mode. A local failure (no key, empty text)
+ * stops the chain — retrying cannot fix it. Two soft skips exist: clone with
+ * no sample, and design with no prompt, both fall through to the next mode
+ * because the fallback exists precisely to keep speech working.
  * @param config - resolved engine configuration.
  * @param request - text and overrides; `mode` may override the configured one.
  * @param deps - transport and filesystem seam.
- * @returns the WAV bytes plus the model/mode that actually produced them.
- * @throws {TtsError} when both paths fail, or when the failure is local.
+ * @returns the WAV bytes plus the mode that actually produced them.
+ * @throws {TtsError} when the chain is exhausted or a local error occurs.
  */
 export declare function synthesizeWithFallback(config: TtsEngineConfig, request: TtsSynthesis, deps?: TtsEngineDeps): Promise<SynthesisResult>;

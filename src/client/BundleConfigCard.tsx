@@ -223,8 +223,8 @@ export function BundleConfigCard({ view, useForm, edit, resetField, save, discar
           value={modeDraft}
           onChange={(event) => { edit('mode', event.target.value) }}
         >
-          <option value="voicedesign">{t('modeDesign')}</option>
           <option value="voiceclone">{t('modeClone')}</option>
+          <option value="voicedesign">{t('modeDesign')}</option>
           <option value="tts">{t('modeTts')}</option>
         </select>
         <p className="mimotts-auditionHint">{t('modeHint')}</p>

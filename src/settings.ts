@@ -43,8 +43,14 @@ export const VOICE_CLONE_MODEL = 'mimo-v2.5-tts-voiceclone'
 /** Which synthesis path runs first; `tts` is the automatic fallback. */
 export type TtsMode = 'voicedesign' | 'voiceclone' | 'tts'
 
-/** Default synthesis mode: design the voice from a prompt. */
-export const DEFAULT_MODE: TtsMode = 'voicedesign'
+/**
+ * Fallback order, highest priority first. A manually chosen mode starts at its
+ * own position in this chain and only ever falls further down.
+ */
+export const MODE_CHAIN: readonly TtsMode[] = ['voiceclone', 'voicedesign', 'tts']
+
+/** Default synthesis mode: clone first, then design, then preset. */
+export const DEFAULT_MODE: TtsMode = 'voiceclone'
 
 /**
  * Default voice-design prompt. The user's fixed voice description; the card
