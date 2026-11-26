@@ -129,6 +129,18 @@ export const CSS = `
 .mimotts-textarea:disabled { opacity: 0.6; cursor: default; }
 .mimotts-textareaFoot { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 
+/* Advanced settings: collapsed by default so the primary path stays readable. */
+.mimotts-advanced {
+  display: flex; flex-direction: column; gap: 12px;
+  padding-top: 10px; border-top: 1px solid var(--dsw-alias-border-l3);
+}
+.mimotts-advancedSummary {
+  font-size: 13px; color: var(--dsw-alias-label-secondary); cursor: pointer;
+  padding: 2px 0; list-style-position: inside;
+}
+.mimotts-advancedSummary:hover { color: var(--dsw-alias-label-primary); }
+.mimotts-advanced:not([open]) > :not(.mimotts-advancedSummary) { display: none; }
+
 /* While a player is open, the message's action strip stays visible even when
    the pointer leaves the row — audio must not fade out mid-playback. The
    selector reads ui-chat's reveal attribute as a progressive enhancement: with
@@ -147,8 +159,10 @@ export const CSS = `
 .mimotts-recordingsEmpty { margin: 4px 0; font-size: 12px; color: var(--dsw-alias-label-tertiary); }
 .mimotts-recording { padding: 10px 0; border-top: 1px solid var(--dsw-alias-border-l3); }
 .mimotts-recording:first-of-type { border-top: none; }
+.mimotts-recordingHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.mimotts-recordingHead .mimotts-recButton { flex: 0 0 auto; }
 .mimotts-recordingText {
-  margin: 0 0 6px; font-size: 13px; line-height: 18px; color: var(--dsw-alias-label-primary);
+  margin: 0; font-size: 13px; line-height: 18px; color: var(--dsw-alias-label-primary);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 .mimotts-versions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }

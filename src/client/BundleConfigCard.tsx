@@ -76,6 +76,7 @@ export function BundleConfigCard({ view, useForm, edit, resetField, save, discar
 
   const modeDraft = (state.mode.text.trim() || DEFAULT_MODE) as TtsMode
   const promptDraft = state.voiceDesignPrompt.text.trim() || DEFAULT_VOICE_DESIGN_PROMPT
+  const designMode = modeDraft === 'voicedesign'
 
   const audition = useCallback(() => {
     if (busy) return
@@ -109,102 +110,11 @@ export function BundleConfigCard({ view, useForm, edit, resetField, save, discar
   const customVoice = PRESET_VOICES.some(voice => voice.id === voiceDraft)
     ? null
     : voiceDraft
-  return (
-    <SettingsForm
-      labels={{
-        unavailable: t('unavailable'),
-        readOnly: t('readOnly'),
-        saveFailed: t('saveFailed'),
-        save: t('save'),
-        saving: t('saving'),
-      }}
-      state={state}
-      onSave={save}
-      onDiscard={discard}
-    >
-      <SettingsSecretField
-        id="mimotts-api-key"
-        label={t('apiKey')}
-        hint={t('apiKeyHint')}
-        text={state.apiKey.text}
-        disabled={disabled}
-        configured={state.apiKeyConfigured}
-        stateLabel={state.apiKeyConfigured ? t('apiKeySet') : t('apiKeyUnset')}
-        onEdit={(text) => { edit('apiKey', text) }}
-      />
-      <p className="mimotts-auditionHint" role="status" style={{ marginTop: -6 }}>
-        {state.apiKeyEnv !== undefined && state.apiKeyEnv.trim() !== ''
-          ? `${t('apiKeyRef')} ${state.apiKeyEnv}`
-          : t('apiKeyRefDefault')}
-      </p>
-      <SettingsValueField
-        id="mimotts-base-url"
-        label={t('baseUrl')}
-        hint={t('baseUrlHint')}
-        overriddenLabel={t('overridden')}
-        resetLabel={t('reset')}
-        invalidLabel={t('invalidNumber')}
-        disabled={disabled}
-        {...state.baseUrl}
-        onEdit={(text) => { edit('baseUrl', text) }}
-        onReset={() => { resetField('baseUrl') }}
-      />
-      <div className="mimotts-selectField">
-        <label className="mimotts-selectLabel" htmlFor="mimotts-mode-select">{t('mode')}</label>
-        <select
-          id="mimotts-mode-select"
-          className="mimotts-select"
-          disabled={disabled}
-          value={modeDraft}
-          onChange={(event) => { edit('mode', event.target.value) }}
-        >
-          <option value="voicedesign">{t('modeDesign')}</option>
-          <option value="tts">{t('modeTts')}</option>
-        </select>
-        <p className="mimotts-auditionHint">{t('modeHint')}</p>
-      </div>
-      {modeDraft === 'voicedesign'
-        ? (
-          <div className="mimotts-textareaField">
-            <label className="mimotts-selectLabel" htmlFor="mimotts-prompt">{t('voiceDesignPrompt')}</label>
-            <textarea
-              id="mimotts-prompt"
-              className="mimotts-textarea"
-              disabled={disabled}
-              rows={5}
-              value={promptDraft}
-              onChange={(event) => { edit('voiceDesignPrompt', event.target.value) }}
-            />
-            <div className="mimotts-textareaFoot">
-              <p className="mimotts-auditionHint">{t('voiceDesignPromptHint')}</p>
-              {state.voiceDesignPrompt.overridden
-                ? (
-                  <button
-                    type="button"
-                    className="mimotts-recButton"
-                    disabled={disabled}
-                    onClick={() => { resetField('voiceDesignPrompt') }}
-                  >
-                    {t('reset')}
-                  </button>
-                )
-                : null}
-            </div>
-          </div>
-        )
-        : null}
-      <SettingsValueField
-        id="mimotts-model"
-        label={t('model')}
-        hint={t('modelHint')}
-        overriddenLabel={t('overridden')}
-        resetLabel={t('reset')}
-        invalidLabel={t('invalidNumber')}
-        disabled={disabled}
-        {...state.model}
-        onEdit={(text) => { edit('model', text) }}
-        onReset={() => { resetField('model') }}
-      />
+
+  // 预置音色这一组：预置模式下是主设置，音色设计模式下只作为降级兜底，
+  // 所以同一份字段按模式放在主区或高级区，不会同时出现两份。
+  const presetFields = (
+    <>
       <div className="mimotts-selectField">
         <label className="mimotts-selectLabel" htmlFor="mimotts-voice-select">{t('voice')}</label>
         <select
@@ -247,32 +157,135 @@ export function BundleConfigCard({ view, useForm, edit, resetField, save, discar
         onEdit={(text) => { edit('style', text) }}
         onReset={() => { resetField('style') }}
       />
-      <SettingsValueField
-        id="mimotts-max-chars"
-        label={t('maxChars')}
-        hint={t('maxCharsHint')}
-        overriddenLabel={t('overridden')}
-        resetLabel={t('reset')}
-        invalidLabel={t('invalidNumber')}
-        numeric
+    </>
+  )
+  return (
+    <SettingsForm
+      labels={{
+        unavailable: t('unavailable'),
+        readOnly: t('readOnly'),
+        saveFailed: t('saveFailed'),
+        save: t('save'),
+        saving: t('saving'),
+      }}
+      state={state}
+      onSave={save}
+      onDiscard={discard}
+    >
+      <SettingsSecretField
+        id="mimotts-api-key"
+        label={t('apiKey')}
+        hint={t('apiKeyHint')}
+        text={state.apiKey.text}
         disabled={disabled}
-        {...state.maxChars}
-        onEdit={(text) => { edit('maxChars', text) }}
-        onReset={() => { resetField('maxChars') }}
+        configured={state.apiKeyConfigured}
+        stateLabel={state.apiKeyConfigured ? t('apiKeySet') : t('apiKeyUnset')}
+        onEdit={(text) => { edit('apiKey', text) }}
       />
-      <SettingsValueField
-        id="mimotts-timeout"
-        label={t('timeoutMs')}
-        hint={t('timeoutMsHint')}
-        overriddenLabel={t('overridden')}
-        resetLabel={t('reset')}
-        invalidLabel={t('invalidNumber')}
-        numeric
-        disabled={disabled}
-        {...state.timeoutMs}
-        onEdit={(text) => { edit('timeoutMs', text) }}
-        onReset={() => { resetField('timeoutMs') }}
-      />
+      <div className="mimotts-selectField">
+        <label className="mimotts-selectLabel" htmlFor="mimotts-mode-select">{t('mode')}</label>
+        <select
+          id="mimotts-mode-select"
+          className="mimotts-select"
+          disabled={disabled}
+          value={modeDraft}
+          onChange={(event) => { edit('mode', event.target.value) }}
+        >
+          <option value="voicedesign">{t('modeDesign')}</option>
+          <option value="tts">{t('modeTts')}</option>
+        </select>
+        <p className="mimotts-auditionHint">{t('modeHint')}</p>
+      </div>
+      {designMode
+        ? (
+          <div className="mimotts-textareaField">
+            <label className="mimotts-selectLabel" htmlFor="mimotts-prompt">{t('voiceDesignPrompt')}</label>
+            <textarea
+              id="mimotts-prompt"
+              className="mimotts-textarea"
+              disabled={disabled}
+              rows={5}
+              value={promptDraft}
+              onChange={(event) => { edit('voiceDesignPrompt', event.target.value) }}
+            />
+            <div className="mimotts-textareaFoot">
+              <p className="mimotts-auditionHint">{t('voiceDesignPromptHint')}</p>
+              {state.voiceDesignPrompt.overridden
+                ? (
+                  <button
+                    type="button"
+                    className="mimotts-recButton"
+                    disabled={disabled}
+                    onClick={() => { resetField('voiceDesignPrompt') }}
+                  >
+                    {t('reset')}
+                  </button>
+                )
+                : null}
+            </div>
+          </div>
+        )
+        : presetFields}
+      <details className="mimotts-advanced">
+        <summary className="mimotts-advancedSummary">{t('advanced')}</summary>
+        <p className="mimotts-auditionHint">{t('advancedHint')}</p>
+        <p className="mimotts-auditionHint" role="status">
+          {state.apiKeyEnv !== undefined && state.apiKeyEnv.trim() !== ''
+            ? `${t('apiKeyRef')} ${state.apiKeyEnv}`
+            : t('apiKeyRefDefault')}
+        </p>
+        <SettingsValueField
+          id="mimotts-base-url"
+          label={t('baseUrl')}
+          hint={t('baseUrlHint')}
+          overriddenLabel={t('overridden')}
+          resetLabel={t('reset')}
+          invalidLabel={t('invalidNumber')}
+          disabled={disabled}
+          {...state.baseUrl}
+          onEdit={(text) => { edit('baseUrl', text) }}
+          onReset={() => { resetField('baseUrl') }}
+        />
+        <SettingsValueField
+          id="mimotts-model"
+          label={t('model')}
+          hint={t('modelHint')}
+          overriddenLabel={t('overridden')}
+          resetLabel={t('reset')}
+          invalidLabel={t('invalidNumber')}
+          disabled={disabled}
+          {...state.model}
+          onEdit={(text) => { edit('model', text) }}
+          onReset={() => { resetField('model') }}
+        />
+        {designMode ? presetFields : null}
+        <SettingsValueField
+          id="mimotts-max-chars"
+          label={t('maxChars')}
+          hint={t('maxCharsHint')}
+          overriddenLabel={t('overridden')}
+          resetLabel={t('reset')}
+          invalidLabel={t('invalidNumber')}
+          numeric
+          disabled={disabled}
+          {...state.maxChars}
+          onEdit={(text) => { edit('maxChars', text) }}
+          onReset={() => { resetField('maxChars') }}
+        />
+        <SettingsValueField
+          id="mimotts-timeout"
+          label={t('timeoutMs')}
+          hint={t('timeoutMsHint')}
+          overriddenLabel={t('overridden')}
+          resetLabel={t('reset')}
+          invalidLabel={t('invalidNumber')}
+          numeric
+          disabled={disabled}
+          {...state.timeoutMs}
+          onEdit={(text) => { edit('timeoutMs', text) }}
+          onReset={() => { resetField('timeoutMs') }}
+        />
+      </details>
       <div className="mimotts-audition">
         <p className="mimotts-auditionHint">{t('auditionHint')}</p>
         <div className="mimotts-auditionRow">

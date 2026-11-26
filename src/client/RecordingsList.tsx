@@ -18,6 +18,13 @@ export interface RecordingsListProps {
   t: (key: MimottsLocaleKey) => string
 }
 
+/** Short human label for a model id; unknown ids are shown verbatim. */
+function modelLabel(model: string): string {
+  if (model === 'mimo-v2.5-tts-voicedesign') return '音色设计'
+  if (model === 'mimo-v2.5-tts') return '预置音色'
+  return model
+}
+
 /**
  * Render the persisted speech history with per-version playback, re-synthesis,
  * and deletion.
@@ -60,24 +67,28 @@ export function RecordingsList({ t }: RecordingsListProps) {
       {error !== null ? <p className="mimotts-fieldError" role="status">{error}</p> : null}
       {index.entries.map((entry) => (
         <div key={entry.id} className="mimotts-recording">
-          <p className="mimotts-recordingText" title={entry.text}>{entry.text}</p>
+          <div className="mimotts-recordingHead">
+            <p className="mimotts-recordingText" title={entry.text}>{entry.text}</p>
+            <button
+              type="button"
+              className="mimotts-recButton"
+              disabled={busyRec === entry.id}
+              title={t('reSynthesizeHint')}
+              onClick={() => { onResynth(entry.id) }}
+            >
+              {busyRec === entry.id ? t('reSynthesizing') : t('reSynthesize')}
+            </button>
+          </div>
           <ul className="mimotts-versions">
             {entry.versions.map((version) => (
               <li key={version.id} className="mimotts-version">
                 <audio className="mimotts-versionAudio" src={recordingFileUrl(entry.id, version.id)} controls preload="none" />
                 <span className="mimotts-versionMeta">
                   {new Date(version.createdAt).toLocaleString()}
+                  {` · ${modelLabel(version.model)}`}
                   {version.voice !== null ? ` · ${version.voice}` : ''}
                   {version.style !== null ? ` · ${version.style}` : ''}
                 </span>
-                <button
-                  type="button"
-                  className="mimotts-recButton"
-                  disabled={busyRec === entry.id}
-                  onClick={() => { onResynth(entry.id) }}
-                >
-                  {busyRec === entry.id ? t('reSynthesizing') : t('reSynthesize')}
-                </button>
                 <button
                   type="button"
                   className="mimotts-recButton"

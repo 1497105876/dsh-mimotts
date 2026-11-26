@@ -30,10 +30,11 @@ export type MimottsLocaleKey =
   | 'style' | 'styleHint'
   | 'maxChars' | 'maxCharsHint'
   | 'timeoutMs' | 'timeoutMsHint'
+  | 'advanced' | 'advancedHint'
   | 'overridden' | 'reset' | 'invalidNumber'
   | 'readOnly' | 'unavailable' | 'save' | 'saving' | 'saveFailed'
   | 'recordings' | 'recordingsEmpty' | 'recordingsHint'
-  | 'reSynthesize' | 'reSynthesizing' | 'deleteVersion'
+  | 'reSynthesize' | 'reSynthesizing' | 'reSynthesizeHint' | 'deleteVersion'
 
 /** English copy. */
 export const en: Record<MimottsLocaleKey, string> = {
@@ -57,7 +58,7 @@ export const en: Record<MimottsLocaleKey, string> = {
   'error.generic': 'Speech synthesis failed.',
   audition: 'Play sample',
   auditioning: 'Preparing sample…',
-  auditionHint: 'Speaks a sample sentence with the style and voice currently on this card (saved or not).',
+  auditionHint: 'Speaks a sample sentence with the settings currently on this card, saved or not.',
   apiKey: 'API Key',
   apiKeyHint: 'Paste the MiMo API key here. It is stored in the host credentials store and never rides a page response; clearing the field and saving changes nothing.',
   apiKeyRef: 'Credential reference:',
@@ -86,6 +87,8 @@ export const en: Record<MimottsLocaleKey, string> = {
   timeoutMsHint: 'Upper bound on one synthesis round-trip to MiMo TTS.',
   overridden: 'Overridden',
   reset: 'Reset to default',
+  advanced: 'Advanced settings',
+  advancedHint: 'Only change these if you know what they do. Leave blank to use the defaults.',
   invalidNumber: 'Enter a number, or leave blank to use the default.',
   readOnly: 'This deployment stores settings read-only.',
   unavailable: 'This plugin is not loaded, so it cannot be configured right now.',
@@ -94,9 +97,10 @@ export const en: Record<MimottsLocaleKey, string> = {
   saveFailed: 'The deployment did not accept these values; they were left for you to correct.',
   recordings: 'Speech history',
   recordingsEmpty: 'No speech recorded yet. Read a message aloud and it is saved here.',
-  recordingsHint: 'Every read-aloud is saved. Re-synthesize re-reads the text with the current voice and style, keeping the old take so you can compare.',
+  recordingsHint: 'Every read-aloud is saved. Each take shows the mode and voice used; Re-synthesize adds a new take with the current settings and keeps the old ones for comparison.',
   reSynthesize: 'Re-synthesize',
   reSynthesizing: 'Re-synthesizing…',
+  reSynthesizeHint: 'Speak this text again with the current settings and add a new version; older versions are kept.',
   deleteVersion: 'Delete',
 }
 
@@ -122,7 +126,7 @@ export const zh: Record<MimottsLocaleKey, string> = {
   'error.generic': '语音合成失败。',
   audition: '试听',
   auditioning: '正在准备试听…',
-  auditionHint: '用卡片当前的风格与音色（含未保存的修改）朗读一句示例。',
+  auditionHint: '用卡片当前的设置（含未保存的修改）朗读一句示例。',
   apiKey: 'API Key',
   apiKeyHint: '在这里粘贴 MiMo API Key。密钥只存进宿主凭据存储，不会回传到页面；清空后保存不会改动已存的密钥。',
   apiKeyRef: '凭据引用名：',
@@ -151,6 +155,8 @@ export const zh: Record<MimottsLocaleKey, string> = {
   timeoutMsHint: '单次合成请求的最长等待时间。',
   overridden: '已覆盖',
   reset: '恢复默认',
+  advanced: '高级设置',
+  advancedHint: '不了解的项不要动；留空即用默认值。接口地址、兜底音色、字符数与超时都在这里。',
   invalidNumber: '请填数字；留空表示使用默认值。',
   readOnly: '本部署的设置为只读。',
   unavailable: '该插件当前未加载，暂时无法配置。',
@@ -159,9 +165,10 @@ export const zh: Record<MimottsLocaleKey, string> = {
   saveFailed: '本部署没有接受这些值，已保留供你修改。',
   recordings: '语音历史',
   recordingsEmpty: '还没有保存的语音。朗读一条消息就会自动存到这里。',
-  recordingsHint: '每次朗读都会保存。「重新合成」用当前音色与风格重读原文，旧版本保留，方便对比。',
+  recordingsHint: '每次朗读都会保存。每个版本都标出当时用的音色方式；「重新合成」用当前设置生成一个新版本，旧版本保留，方便对比。',
   reSynthesize: '重新合成',
   reSynthesizing: '正在重新合成…',
+  reSynthesizeHint: '用当前设置重读这段文字，生成一个新版本；已有的版本会保留。',
   deleteVersion: '删除',
 }
 
