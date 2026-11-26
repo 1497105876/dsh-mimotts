@@ -6,7 +6,7 @@
  * the page. Failures arrive as stable codes the UI maps to localized copy.
  * @module dsh-mimotts/client/api
  */
-import type { TtsErrorCode, TtsRecordingsIndex, TtsStatusView, TtsSynthesizeRequest } from '../settings.ts';
+import type { CloneSample, CloneSamplesIndex, SavedVoice, SavedVoicesIndex, TtsErrorCode, TtsRecordingsIndex, TtsStatusView, TtsSynthesizeRequest } from '../settings.ts';
 /** A synthesize failure carrying the Host's stable code. */
 export declare class TtsClientError extends Error {
     readonly code: TtsErrorCode | 'generic';
@@ -72,3 +72,15 @@ export declare function deleteRecordingVersion(recId: string, verId: string): Pr
  * @returns an absolute path under the plugin's recordings route.
  */
 export declare function recordingFileUrl(recId: string, verId: string): string;
+/** List the hand-saved voice descriptions, newest first. */
+export declare function fetchVoices(): Promise<SavedVoicesIndex>;
+/** Save one named voice description; returns the stored entry. */
+export declare function saveVoice(name: string, prompt: string): Promise<SavedVoice>;
+/** Delete one saved voice by id. */
+export declare function deleteVoice(id: string): Promise<void>;
+/** List clone-reference samples, newest first. */
+export declare function fetchCloneSamples(): Promise<CloneSamplesIndex>;
+/** Copy a local audio file into the sample library and register it. */
+export declare function saveCloneSample(sourcePath: string, name: string): Promise<CloneSample>;
+/** Delete one clone-reference sample by id. */
+export declare function deleteCloneSample(id: string): Promise<void>;

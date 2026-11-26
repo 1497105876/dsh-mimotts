@@ -22,15 +22,24 @@ import type {} from '@deepseek-ai/dsh-settings'
 import z from '@deepseek-ai/schemastery'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import {
-  DEFAULT_BASE_URL, DEFAULT_CREDENTIAL_REF, DEFAULT_MAX_CHARS, DEFAULT_MODEL, DEFAULT_TIMEOUT_MS, DEFAULT_VOICE,
-  MIMOTTS_RECORDING_HEADER, MIMOTTS_RECORDINGS_PATH, MIMOTTS_STATUS_PATH, MIMOTTS_SYNTHESIZE_PATH,
+  DEFAULT_BASE_URL, DEFAULT_CREDENTIAL_REF, DEFAULT_MAX_CHARS, DEFAULT_MODE, DEFAULT_MODEL,
+  DEFAULT_TIMEOUT_MS, DEFAULT_VOICE, DEFAULT_VOICE_DESIGN_PROMPT, VOICE_CLONE_MODEL, VOICE_DESIGN_MODEL,
+  MIMOTTS_CLONE_SAMPLES_PATH, MIMOTTS_RECORDING_HEADER, MIMOTTS_RECORDINGS_PATH, MIMOTTS_STATUS_PATH,
+  MIMOTTS_SYNTHESIZE_PATH, MIMOTTS_VOICES_PATH,
 } from './settings.ts'
-import type { TtsErrorBody, TtsRecordingsIndex, TtsStatusView, TtsSynthesizeRequest } from './settings.ts'
-import { resolveEngineConfig, synthesizeSpeech, TtsError } from './tts.ts'
+import type {
+  CloneSamplesIndex, SavedVoicesIndex, TtsErrorBody, TtsMode, TtsRecordingsIndex,
+  TtsStatusView, TtsSynthesizeRequest,
+} from './settings.ts'
+import { resolveEngineConfig, synthesizeWithFallback, TtsError } from './tts.ts'
 import { createSayTool } from './tool.ts'
 import {
   addVersion, deleteVersion, hasVersion, listRecordings, resynthesize, versionFilePath,
 } from './recordings.ts'
+import { deleteVoice, listVoices, saveVoice } from './voice-library.ts'
+import {
+  cloneSampleFilePath, deleteCloneSample, listCloneSamples, saveCloneSample,
+} from './clone-sample-library.ts'
 
 /** Cordis plugin name used by loader diagnostics. */
 export const name = 'mimotts'
@@ -39,14 +48,14 @@ export const name = 'mimotts'
 export interface Config {
   /** Credential reference naming the MiMo API key in the credentials store. */
   apiKeyEnv: Volatile<string | undefined>
-  /** Endpoint base; `/chat/completions` is appended. */
-  baseUrl: Volatile<string | undefined>
-  /** MiMo TTS model id. */
-  model: Volatile<string | undefined>
-  /** Preset voice name used when no clone sample is configured. */
+  /** Synthesis mode: voice design first, or preset TTS directly. */
+  mode: Volatile<string | undefined>
+  /** Voice-design prompt sent as the `user` message. */
+  voiceDesignPrompt: Volatile<string | undefined>
+  /** Preset voice name used outside clone mode. */
   voice: Volatile<string | undefined>
-  /** Host-local WAV (24 kHz / 16-bit / mono, 5–15 s) used as the voice-clone reference. */
-  voiceSamplePath: Volatile<string | undefined>
+  /** Id of the selected reference sample in the clone-sample library. */
+  cloneSampleId: Volatile<string | undefined>
   /** Default speaking-style phrase (e.g. `开心`, `语速慢`, `东北话`). */
   style: Volatile<string | undefined>
   /** Longest text one synthesis accepts, in characters. */
@@ -57,10 +66,10 @@ export interface Config {
 
 export const Config = z.object({
   apiKeyEnv: z.string().role('credential-ref').default(DEFAULT_CREDENTIAL_REF).volatile(),
-  baseUrl: z.string().default(DEFAULT_BASE_URL).volatile(),
-  model: z.string().default(DEFAULT_MODEL).volatile(),
+  mode: z.union([z.const('voicedesign'), z.const('voiceclone'), z.const('tts')]).default(DEFAULT_MODE).volatile(),
+  voiceDesignPrompt: z.string().default(DEFAULT_VOICE_DESIGN_PROMPT).volatile(),
   voice: z.string().default(DEFAULT_VOICE).volatile(),
-  voiceSamplePath: z.string().volatile(),
+  cloneSampleId: z.string().volatile(),
   style: z.string().volatile(),
   maxChars: z.number().step(1).min(1).default(DEFAULT_MAX_CHARS).volatile(),
   timeoutMs: z.number().step(1).min(1).default(DEFAULT_TIMEOUT_MS).volatile(),
@@ -78,7 +87,23 @@ interface CredentialsService {
  * unknown reference, or a missing value all resolve to an empty key, which
  * the engine reports as `not-configured`.
  */
-async function resolveEngineSnapshot(ctx: Context, config: Config): Promise<ReturnType<typeof resolveEngineConfig>> {
+/**
+ * Resolve a sample id to its stored file and MIME type.
+ * @param id - selected sample id; blank resolves to no sample.
+ * @returns the absolute path and MIME, or blank path when unknown.
+ */
+async function resolveSample(id: string): Promise<{ path: string; mime: string }> {
+  if (id === '') return { path: '', mime: 'audio/mpeg' }
+  const found = (await listCloneSamples()).entries.find(entry => entry.id === id)
+  if (found === undefined) return { path: '', mime: 'audio/mpeg' }
+  return { path: cloneSampleFilePath(found.id, found.fileName), mime: found.mime }
+}
+
+async function resolveEngineSnapshot(
+  ctx: Context,
+  config: Config,
+  overrides: { cloneSampleId?: string } = {},
+): Promise<ReturnType<typeof resolveEngineConfig>> {
   const credentials = (ctx as unknown as { get?(name: string): unknown }).get?.('credentials') as
     | CredentialsService
     | undefined
@@ -92,12 +117,17 @@ async function resolveEngineSnapshot(ctx: Context, config: Config): Promise<Retu
       apiKey = ''
     }
   }
+  // Resolve the selected sample id to its on-disk path. An unknown id simply
+  // leaves clone mode without a sample, which the engine reports cleanly.
+  const cloneSampleId = (overrides.cloneSampleId ?? config.cloneSampleId.get() ?? '').trim()
+  const sample = await resolveSample(cloneSampleId)
   return resolveEngineConfig({
     apiKey,
-    baseUrl: config.baseUrl.get(),
-    model: config.model.get(),
+    mode: config.mode.get(),
+    voiceDesignPrompt: config.voiceDesignPrompt.get(),
     voice: config.voice.get(),
-    voiceSamplePath: config.voiceSamplePath.get(),
+    cloneSamplePath: sample.path,
+    cloneSampleMime: sample.mime,
     style: config.style.get(),
     maxChars: config.maxChars.get(),
     timeoutMs: config.timeoutMs.get(),
@@ -128,10 +158,10 @@ export function apply(ctx: Context, config: Config): void {
       const dispose = tools.register(createSayTool({
         synthesize: async (request) => {
           const engine = await resolveEngineSnapshot(ctx, config)
-          const wav = await synthesizeSpeech(engine, request)
-          const style = (request.style ?? '').trim() || engine.style
-          const voice = (request.voice ?? '').trim() || engine.voice
-          return { wav, model: engine.model, style, voice }
+          const outcome = await synthesizeWithFallback(engine, request)
+          const style = outcome.mode === 'voicedesign' ? '' : (request.style ?? '').trim() || engine.style
+          const voice = outcome.mode === 'voicedesign' ? '' : (request.voice ?? '').trim() || engine.voice
+          return { wav: outcome.wav, model: outcome.model, style, voice }
         },
         // 同一份音频再进一次录音历史，设置页里可以回放对比
         persist: async (request, outcome) => {
@@ -183,15 +213,17 @@ export function apply(ctx: Context, config: Config): void {
         }
         void (async () => {
           const engine = await resolveEngineSnapshot(ctx, config)
-          const hasVoiceSample = engine.voiceSamplePath !== ''
-            ? await stat(engine.voiceSamplePath).then(value => value.isFile(), () => false)
+          const hasVoiceSample = engine.cloneSamplePath !== ''
+            ? await stat(engine.cloneSamplePath).then(value => value.isFile(), () => false)
             : false
           const status: TtsStatusView = {
             configured: engine.apiKey !== '',
-            model: engine.model,
+            mode: engine.mode,
+            model: engine.mode === 'voicedesign' ? VOICE_DESIGN_MODEL
+              : engine.mode === 'voiceclone' ? VOICE_CLONE_MODEL : DEFAULT_MODEL,
             voice: engine.voice,
             hasVoiceSample,
-            baseUrl: engine.baseUrl,
+            baseUrl: DEFAULT_BASE_URL,
           }
           sendJson(res, 200, status)
         })()
@@ -218,13 +250,19 @@ export function apply(ctx: Context, config: Config): void {
             sendError(res, 400, { error: { code: 'bad-request', message: 'A non-empty `text` string is required.' } })
             return
           }
-          const engine = await resolveEngineSnapshot(ctx, config)
+          const engine = await resolveEngineSnapshot(ctx, config, {
+            cloneSampleId: typeof request.cloneSampleId === 'string' ? request.cloneSampleId : undefined,
+          })
           try {
-            const wav = await synthesizeSpeech(engine, {
+            const outcome = await synthesizeWithFallback(engine, {
               text: request.text,
+              mode: request.mode === 'tts' || request.mode === 'voicedesign' || request.mode === 'voiceclone'
+                ? request.mode as TtsMode : undefined,
+              voiceDesignPrompt: typeof request.voiceDesignPrompt === 'string' ? request.voiceDesignPrompt : undefined,
               style: typeof request.style === 'string' ? request.style : undefined,
               voice: typeof request.voice === 'string' ? request.voice : undefined,
             })
+            const wav = outcome.wav
             res.statusCode = 200
             res.setHeader('content-type', 'audio/wav')
             res.setHeader('cache-control', 'no-store')
@@ -275,17 +313,23 @@ export function apply(ctx: Context, config: Config): void {
             sendError(res, 400, { error: { code: 'bad-request', message: 'A non-empty `text` string is required.' } })
             return
           }
-          const engine = await resolveEngineSnapshot(ctx, config)
+          const engine = await resolveEngineSnapshot(ctx, config, {
+            cloneSampleId: typeof request.cloneSampleId === 'string' ? request.cloneSampleId : undefined,
+          })
           try {
-            const wav = await synthesizeSpeech(engine, {
+            const outcome = await synthesizeWithFallback(engine, {
               text: request.text,
+              mode: request.mode === 'tts' || request.mode === 'voicedesign' || request.mode === 'voiceclone'
+                ? request.mode as TtsMode : undefined,
+              voiceDesignPrompt: typeof request.voiceDesignPrompt === 'string' ? request.voiceDesignPrompt : undefined,
               style: typeof request.style === 'string' ? request.style : undefined,
               voice: typeof request.voice === 'string' ? request.voice : undefined,
             })
-            const style = (typeof request.style === 'string' ? request.style : '').trim() || engine.style
-            const voice = (typeof request.voice === 'string' ? request.voice : '').trim() || engine.voice
+            const wav = outcome.wav
+            const style = outcome.mode === 'voicedesign' ? '' : (typeof request.style === 'string' ? request.style : '').trim() || engine.style
+            const voice = outcome.mode === 'voicedesign' ? '' : (typeof request.voice === 'string' ? request.voice : '').trim() || engine.voice
             const { recording, version } = await addVersion(
-              request.text, style || undefined, voice || undefined, engine.model, wav,
+              request.text, style || undefined, voice || undefined, outcome.model, wav,
             )
             res.statusCode = 200
             res.setHeader('content-type', 'audio/wav')
@@ -331,9 +375,13 @@ export function apply(ctx: Context, config: Config): void {
           }
           const engine = await resolveEngineSnapshot(ctx, config)
           try {
-            const wav = await synthesizeSpeech(engine, { text: recording.text })
+            const outcome = await synthesizeWithFallback(engine, { text: recording.text })
             const added = await resynthesize(
-              recId, engine.style || undefined, engine.voice || undefined, engine.model, wav,
+              recId,
+              outcome.mode === 'voicedesign' ? undefined : engine.style || undefined,
+              outcome.mode === 'voicedesign' ? undefined : engine.voice || undefined,
+              outcome.model,
+              outcome.wav,
             )
             if (added === undefined) {
               sendError(res, 404, { error: { code: 'bad-request', message: 'Recording vanished.' } })
@@ -414,6 +462,111 @@ export function apply(ctx: Context, config: Config): void {
         })()
       },
     }), `dsh-mimotts: ${MIMOTTS_RECORDINGS_PATH}/file`)
+
+    // Hand-saved voice descriptions: list, create, delete. Again behind the
+    // same trust fence — a LAN request must not read or clutter the library.
+    child.effect(() => child.webServer.register({
+      kind: 'exact',
+      path: MIMOTTS_VOICES_PATH,
+      handler: (req, res) => {
+        if (fence(req, res)) return
+        if (req.method === 'GET') {
+          void listVoices().then((index: SavedVoicesIndex) => sendJson(res, 200, index))
+          return
+        }
+        if (req.method === 'POST') {
+          void (async () => {
+            const parsed = await readJsonBody(req)
+            if (parsed === undefined) {
+              sendError(res, 400, { error: { code: 'bad-request', message: 'Request body is not a JSON object.' } })
+              return
+            }
+            if (typeof parsed.name !== 'string' || typeof parsed.prompt !== 'string') {
+              sendError(res, 400, { error: { code: 'bad-request', message: '`name` and `prompt` strings are required.' } })
+              return
+            }
+            try {
+              const entry = await saveVoice(parsed.name, parsed.prompt)
+              sendJson(res, 200, entry)
+            } catch (error) {
+              sendError(res, 400, {
+                error: { code: 'bad-request', message: error instanceof Error ? error.message : String(error) },
+              })
+            }
+          })()
+          return
+        }
+        if (req.method === 'DELETE') {
+          const id = readQuery(req).get('id')
+          if (id === null) {
+            sendError(res, 400, { error: { code: 'bad-request', message: 'The `id` query is required.' } })
+            return
+          }
+          void deleteVoice(id).then((ok: boolean) => {
+            if (!ok) {
+              sendError(res, 404, { error: { code: 'bad-request', message: 'Unknown saved voice.' } })
+              return
+            }
+            res.statusCode = 204
+            res.end()
+          })
+          return
+        }
+        sendError(res, 405, { error: { code: 'bad-request', message: 'GET, POST or DELETE only.' } })
+      },
+    }), `dsh-mimotts: ${MIMOTTS_VOICES_PATH}`)
+
+    // Voice-clone reference samples: list, add from a local path, delete.
+    child.effect(() => child.webServer.register({
+      kind: 'exact',
+      path: MIMOTTS_CLONE_SAMPLES_PATH,
+      handler: (req, res) => {
+        if (fence(req, res)) return
+        if (req.method === 'GET') {
+          void listCloneSamples().then((index: CloneSamplesIndex) => sendJson(res, 200, index))
+          return
+        }
+        if (req.method === 'POST') {
+          void (async () => {
+            const parsed = await readJsonBody(req)
+            if (parsed === undefined) {
+              sendError(res, 400, { error: { code: 'bad-request', message: 'Request body is not a JSON object.' } })
+              return
+            }
+            if (typeof parsed.path !== 'string' || typeof parsed.name !== 'string') {
+              sendError(res, 400, { error: { code: 'bad-request', message: '`path` and `name` strings are required.' } })
+              return
+            }
+            try {
+              const entry = await saveCloneSample(parsed.path, parsed.name)
+              sendJson(res, 200, entry)
+            } catch (error) {
+              sendError(res, 400, {
+                error: { code: 'bad-request', message: error instanceof Error ? error.message : String(error) },
+              })
+            }
+          })()
+          return
+        }
+        if (req.method === 'DELETE') {
+          const id = readQuery(req).get('id')
+          if (id === null) {
+            sendError(res, 400, { error: { code: 'bad-request', message: 'The `id` query is required.' } })
+            return
+          }
+          void deleteCloneSample(id).then((ok: boolean) => {
+            if (!ok) {
+              sendError(res, 404, { error: { code: 'bad-request', message: 'Unknown sample.' } })
+              return
+            }
+            res.statusCode = 204
+            res.end()
+          })
+          return
+        }
+        sendError(res, 405, { error: { code: 'bad-request', message: 'GET, POST or DELETE only.' } })
+      },
+    }), `dsh-mimotts: ${MIMOTTS_CLONE_SAMPLES_PATH}`)
   })
 }
 

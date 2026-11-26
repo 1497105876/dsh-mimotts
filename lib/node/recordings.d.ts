@@ -14,6 +14,12 @@
  * @module dsh-mimotts/recordings
  */
 import type { TtsRecording, TtsRecordingsIndex, TtsRecordingVersion } from './settings.ts';
+/**
+ * The shared data root for this plugin's persisted artifacts (speech takes and
+ * saved voice descriptions). Exported so the voice library lives alongside the
+ * recordings instead of growing a second profile-scoped directory.
+ */
+export declare function recordingsRoot(): string;
 /** Absolute path of one version's WAV file. */
 export declare function versionFilePath(recId: string, verId: string): string;
 /** The result of appending a version to a recording node. */

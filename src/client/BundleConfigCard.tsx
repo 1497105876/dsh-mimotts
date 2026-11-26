@@ -18,9 +18,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   SettingsForm, SettingsSecretField, SettingsValueField,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import { AUDITION_TEXT, DEFAULT_VOICE } from '../settings.ts'
-import { TtsClientError } from './api.ts'
+import {
+  AUDITION_TEXT, DEFAULT_MODE, DEFAULT_VOICE, DEFAULT_VOICE_DESIGN_PROMPT,
+} from '../settings.ts'
+import type { CloneSamplesIndex, TtsMode } from '../settings.ts'
+import { fetchCloneSamples, TtsClientError } from './api.ts'
 import { errorKeyFor } from './SpeakAction.tsx'
+import { VoiceHistoryModal } from './VoiceHistoryModal.tsx'
+import { CloneSampleModal } from './CloneSampleModal.tsx'
 import type { MimottsLocaleKey } from './locales.ts'
 import { PlayerBar } from './PlayerBar.tsx'
 import type { BundleConfigCardProps } from './slots.ts'
@@ -54,6 +59,9 @@ export function BundleConfigCard({ view, useForm, edit, resetField, save, discar
   const [sampleUrl, setSampleUrl] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<TtsClientError | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [sampleOpen, setSampleOpen] = useState(false)
+  const [samples, setSamples] = useState<CloneSamplesIndex | null>(null)
   const player = useAudioPlayer(sampleUrl)
   const toggle = player.toggle
   const autoplay = useRef(false)
@@ -71,12 +79,27 @@ export function BundleConfigCard({ view, useForm, edit, resetField, save, discar
     toggle()
   }, [sampleUrl, toggle])
 
+  const modeDraft = (state.mode.text.trim() || DEFAULT_MODE) as TtsMode
+  const promptDraft = state.voiceDesignPrompt.text.trim() || DEFAULT_VOICE_DESIGN_PROMPT
+  const designMode = modeDraft === 'voicedesign'
+
+  // 样本库只在克隆模式下需要：用来把 id 换成能看懂的名字。
+  const reloadSamples = useCallback(() => {
+    fetchCloneSamples().then(setSamples).catch(() => { setSamples(null) })
+  }, [])
+  useEffect(() => {
+    if (modeDraft === 'voiceclone') reloadSamples()
+  }, [modeDraft, reloadSamples])
+
   const audition = useCallback(() => {
     if (busy) return
     setBusy(true)
     setFailure(null)
     void synthesize({
       text: AUDITION_TEXT,
+      mode: modeDraft,
+      voiceDesignPrompt: modeDraft === 'voicedesign' ? promptDraft : undefined,
+      cloneSampleId: modeDraft === 'voiceclone' ? state.cloneSampleId.text.trim() || undefined : undefined,
       style: state.style.text.trim() === '' ? undefined : state.style.text,
       voice: state.voice.text.trim() === '' ? undefined : state.voice.text,
     }).then((blob) => {
@@ -90,7 +113,7 @@ export function BundleConfigCard({ view, useForm, edit, resetField, save, discar
       setBusy(false)
       setFailure(error instanceof TtsClientError ? error : new TtsClientError('generic', String(error)))
     })
-  }, [busy, state.style.text, state.voice.text, synthesize])
+  }, [busy, modeDraft, promptDraft, state.cloneSampleId.text, state.style.text, state.voice.text, synthesize])
 
   if (view !== 'page') return null
   const disabled = !state.writable
@@ -101,6 +124,83 @@ export function BundleConfigCard({ view, useForm, edit, resetField, save, discar
   const customVoice = PRESET_VOICES.some(voice => voice.id === voiceDraft)
     ? null
     : voiceDraft
+
+  // 预置音色和风格拆成两段，按模式决定各自出现在主区还是高级区，
+  // 保证任一字段在同一时刻只出现一次。
+  const voiceField = (
+    <div className="mimotts-selectField">
+      <label className="mimotts-selectLabel" htmlFor="mimotts-voice-select">{t('voice')}</label>
+      <select
+        id="mimotts-voice-select"
+        className="mimotts-select"
+        disabled={disabled}
+        value={voiceDraft}
+        onChange={(event) => { edit('voice', event.target.value) }}
+      >
+        {PRESET_VOICES.map(voice => (
+          <option key={voice.id} value={voice.id}>
+            {voice.id === DEFAULT_VOICE ? `${voice.name}（默认）` : voice.name}
+          </option>
+        ))}
+        {customVoice !== null ? <option value={customVoice}>{customVoice}</option> : null}
+      </select>
+      <p className="mimotts-auditionHint">{t('voiceHint')}</p>
+    </div>
+  )
+  const styleField = (
+    <SettingsValueField
+      id="mimotts-style"
+      label={t('style')}
+      hint={t('styleHint')}
+      overriddenLabel={t('overridden')}
+      resetLabel={t('reset')}
+      invalidLabel={t('invalidNumber')}
+      disabled={disabled}
+      {...state.style}
+      onEdit={(text) => { edit('style', text) }}
+      onReset={() => { resetField('style') }}
+    />
+  )
+  const presetFields = (<>{voiceField}{styleField}</>)
+
+  // 克隆模式：样本下拉（显示名字而非 id）+ 管理入口。风格字段由高级区提供，
+  // 这里不再重复一份，避免同一个配置出现两个输入框。
+  const selectedSampleId = state.cloneSampleId.text.trim()
+  const selectedKnown = samples?.entries.some(entry => entry.id === selectedSampleId) ?? false
+  const cloneFields = (
+    <div className="mimotts-selectField">
+      <label className="mimotts-selectLabel" htmlFor="mimotts-clone-sample">{t('cloneSample')}</label>
+      <div className="mimotts-voiceButtons">
+        <select
+          id="mimotts-clone-sample"
+          className="mimotts-select"
+          disabled={disabled}
+          value={selectedSampleId}
+          onChange={(event) => { edit('cloneSampleId', event.target.value) }}
+        >
+          <option value="">{t('cloneNoSample')}</option>
+          {(samples?.entries ?? []).map(entry => (
+            <option key={entry.id} value={entry.id}>{entry.name}</option>
+          ))}
+          {/* 配置里存了一个库里已经没有的 id：保留下拉不停在空位上 */}
+          {selectedSampleId !== '' && !selectedKnown
+            ? <option value={selectedSampleId}>{t('cloneMissing')}</option>
+            : null}
+        </select>
+        <button
+          type="button"
+          className="mimotts-recButton"
+          disabled={disabled}
+          onClick={() => { setSampleOpen(true) }}
+        >
+          {t('cloneManage')}
+        </button>
+      </div>
+      <p className="mimotts-auditionHint">{t('cloneSampleHint')}</p>
+    </div>
+  )
+  // 克隆模式下风格是主设置（决定克隆声音怎么说），放主区。
+  const cloneFieldsWithStyle = (<>{cloneFields}{styleField}</>)
   return (
     <SettingsForm
       labels={{
@@ -124,103 +224,121 @@ export function BundleConfigCard({ view, useForm, edit, resetField, save, discar
         stateLabel={state.apiKeyConfigured ? t('apiKeySet') : t('apiKeyUnset')}
         onEdit={(text) => { edit('apiKey', text) }}
       />
-      <p className="mimotts-auditionHint" role="status" style={{ marginTop: -6 }}>
-        {state.apiKeyEnv !== undefined && state.apiKeyEnv.trim() !== ''
-          ? `${t('apiKeyRef')} ${state.apiKeyEnv}`
-          : t('apiKeyRefDefault')}
-      </p>
-      <SettingsValueField
-        id="mimotts-base-url"
-        label={t('baseUrl')}
-        hint={t('baseUrlHint')}
-        overriddenLabel={t('overridden')}
-        resetLabel={t('reset')}
-        invalidLabel={t('invalidNumber')}
-        disabled={disabled}
-        {...state.baseUrl}
-        onEdit={(text) => { edit('baseUrl', text) }}
-        onReset={() => { resetField('baseUrl') }}
-      />
-      <SettingsValueField
-        id="mimotts-model"
-        label={t('model')}
-        hint={t('modelHint')}
-        overriddenLabel={t('overridden')}
-        resetLabel={t('reset')}
-        invalidLabel={t('invalidNumber')}
-        disabled={disabled}
-        {...state.model}
-        onEdit={(text) => { edit('model', text) }}
-        onReset={() => { resetField('model') }}
-      />
       <div className="mimotts-selectField">
-        <label className="mimotts-selectLabel" htmlFor="mimotts-voice-select">{t('voice')}</label>
+        <label className="mimotts-selectLabel" htmlFor="mimotts-mode-select">{t('mode')}</label>
         <select
-          id="mimotts-voice-select"
+          id="mimotts-mode-select"
           className="mimotts-select"
           disabled={disabled}
-          value={voiceDraft}
-          onChange={(event) => { edit('voice', event.target.value) }}
+          value={modeDraft}
+          onChange={(event) => { edit('mode', event.target.value) }}
         >
-          {PRESET_VOICES.map(voice => (
-            <option key={voice.id} value={voice.id}>
-              {voice.id === DEFAULT_VOICE ? `${voice.name}（默认）` : voice.name}
-            </option>
-          ))}
-          {customVoice !== null ? <option value={customVoice}>{customVoice}</option> : null}
+          <option value="voiceclone">{t('modeClone')}</option>
+          <option value="voicedesign">{t('modeDesign')}</option>
+          <option value="tts">{t('modeTts')}</option>
         </select>
-        <p className="mimotts-auditionHint">{t('voiceHint')}</p>
+        <p className="mimotts-auditionHint">{t('modeHint')}</p>
       </div>
-      <SettingsValueField
-        id="mimotts-voice-sample"
-        label={t('voiceSamplePath')}
-        hint={t('voiceSamplePathHint')}
-        overriddenLabel={t('overridden')}
-        resetLabel={t('reset')}
-        invalidLabel={t('invalidNumber')}
-        disabled={disabled}
-        {...state.voiceSamplePath}
-        onEdit={(text) => { edit('voiceSamplePath', text) }}
-        onReset={() => { resetField('voiceSamplePath') }}
-      />
-      <SettingsValueField
-        id="mimotts-style"
-        label={t('style')}
-        hint={t('styleHint')}
-        overriddenLabel={t('overridden')}
-        resetLabel={t('reset')}
-        invalidLabel={t('invalidNumber')}
-        disabled={disabled}
-        {...state.style}
-        onEdit={(text) => { edit('style', text) }}
-        onReset={() => { resetField('style') }}
-      />
-      <SettingsValueField
-        id="mimotts-max-chars"
-        label={t('maxChars')}
-        hint={t('maxCharsHint')}
-        overriddenLabel={t('overridden')}
-        resetLabel={t('reset')}
-        invalidLabel={t('invalidNumber')}
-        numeric
-        disabled={disabled}
-        {...state.maxChars}
-        onEdit={(text) => { edit('maxChars', text) }}
-        onReset={() => { resetField('maxChars') }}
-      />
-      <SettingsValueField
-        id="mimotts-timeout"
-        label={t('timeoutMs')}
-        hint={t('timeoutMsHint')}
-        overriddenLabel={t('overridden')}
-        resetLabel={t('reset')}
-        invalidLabel={t('invalidNumber')}
-        numeric
-        disabled={disabled}
-        {...state.timeoutMs}
-        onEdit={(text) => { edit('timeoutMs', text) }}
-        onReset={() => { resetField('timeoutMs') }}
-      />
+      {designMode
+        ? (
+          <div className="mimotts-textareaField">
+            <label className="mimotts-selectLabel" htmlFor="mimotts-prompt">{t('voiceDesignPrompt')}</label>
+            <textarea
+              id="mimotts-prompt"
+              className="mimotts-textarea"
+              disabled={disabled}
+              rows={5}
+              value={promptDraft}
+              onChange={(event) => { edit('voiceDesignPrompt', event.target.value) }}
+            />
+            <div className="mimotts-textareaFoot">
+              <p className="mimotts-auditionHint">{t('voiceDesignPromptHint')}</p>
+              <div className="mimotts-voiceButtons">
+                <button
+                  type="button"
+                  className="mimotts-recButton"
+                  disabled={disabled}
+                  onClick={() => { resetField('voiceDesignPrompt') }}
+                >
+                  {t('resetDefault')}
+                </button>
+                <button
+                  type="button"
+                  className="mimotts-recButton"
+                  disabled={disabled}
+                  onClick={() => { setHistoryOpen(true) }}
+                >
+                  {t('voiceHistory')}
+                </button>
+              </div>
+            </div>
+          </div>
+        )
+        : modeDraft === 'voiceclone' ? cloneFieldsWithStyle : presetFields}
+      {historyOpen && designMode
+        ? (
+          <VoiceHistoryModal
+            currentPrompt={promptDraft}
+            disabled={disabled}
+            onPick={(prompt) => { edit('voiceDesignPrompt', prompt) }}
+            onClose={() => { setHistoryOpen(false) }}
+            t={t}
+          />
+        )
+        : null}
+      {sampleOpen && modeDraft === 'voiceclone'
+        ? (
+          <CloneSampleModal
+            currentId={state.cloneSampleId.text}
+            disabled={disabled}
+            onPick={(id) => { edit('cloneSampleId', id) }}
+            onDeleted={(id) => {
+              // 删掉的正是当前选用项：清空草稿，免得配置指向不存在的样本。
+              if (state.cloneSampleId.text.trim() === id) edit('cloneSampleId', '')
+              reloadSamples()
+            }}
+            onClose={() => { setSampleOpen(false); reloadSamples() }}
+            t={t}
+          />
+        )
+        : null}
+      <details className="mimotts-advanced">
+        <summary className="mimotts-advancedSummary">{t('advanced')}</summary>
+        <p className="mimotts-auditionHint">{t('advancedHint')}</p>
+        <p className="mimotts-auditionHint" role="status">
+          {state.apiKeyEnv !== undefined && state.apiKeyEnv.trim() !== ''
+            ? `${t('apiKeyRef')} ${state.apiKeyEnv}`
+            : t('apiKeyRefDefault')}
+        </p>
+        {/* 设计：音色+风格都只作降级用；克隆：风格在主区，这里只补预置音色 */}
+        {designMode ? presetFields : modeDraft === 'voiceclone' ? voiceField : null}
+        <SettingsValueField
+          id="mimotts-max-chars"
+          label={t('maxChars')}
+          hint={t('maxCharsHint')}
+          overriddenLabel={t('overridden')}
+          resetLabel={t('reset')}
+          invalidLabel={t('invalidNumber')}
+          numeric
+          disabled={disabled}
+          {...state.maxChars}
+          onEdit={(text) => { edit('maxChars', text) }}
+          onReset={() => { resetField('maxChars') }}
+        />
+        <SettingsValueField
+          id="mimotts-timeout"
+          label={t('timeoutMs')}
+          hint={t('timeoutMsHint')}
+          overriddenLabel={t('overridden')}
+          resetLabel={t('reset')}
+          invalidLabel={t('invalidNumber')}
+          numeric
+          disabled={disabled}
+          {...state.timeoutMs}
+          onEdit={(text) => { edit('timeoutMs', text) }}
+          onReset={() => { resetField('timeoutMs') }}
+        />
+      </details>
       <div className="mimotts-audition">
         <p className="mimotts-auditionHint">{t('auditionHint')}</p>
         <div className="mimotts-auditionRow">

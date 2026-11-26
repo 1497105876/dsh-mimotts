@@ -10,13 +10,23 @@
  */
 
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { DEFAULT_BASE_URL, DEFAULT_MODEL, DEFAULT_VOICE } from '../settings.ts'
-import type { TtsStatusView } from '../settings.ts'
+import {
+  DEFAULT_BASE_URL, DEFAULT_MODE, DEFAULT_MODEL, DEFAULT_VOICE, VOICE_CLONE_MODEL, VOICE_DESIGN_MODEL,
+} from '../settings.ts'
+import type { TtsMode, TtsStatusView } from '../settings.ts'
 import { fetchTtsStatus } from './api.ts'
+
+/** Model id shown before the first status read lands. */
+function defaultModelFor(mode: TtsMode): string {
+  if (mode === 'voiceclone') return VOICE_CLONE_MODEL
+  if (mode === 'voicedesign') return VOICE_DESIGN_MODEL
+  return DEFAULT_MODEL
+}
 
 const store = createSnapshotStore<TtsStatusView>({
   configured: false,
-  model: DEFAULT_MODEL,
+  mode: DEFAULT_MODE,
+  model: defaultModelFor(DEFAULT_MODE),
   voice: DEFAULT_VOICE,
   hasVoiceSample: false,
   baseUrl: DEFAULT_BASE_URL,

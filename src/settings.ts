@@ -28,11 +28,35 @@ export const MIMOTTS_STATUS_PATH = `${MIMOTTS_API_PREFIX}/status`
 /** `POST` route synthesizing one text into WAV audio. */
 export const MIMOTTS_SYNTHESIZE_PATH = `${MIMOTTS_API_PREFIX}/synthesize`
 
-/** MiMo platform endpoint base; `/chat/completions` is appended. */
+/** MiMo platform endpoint base; fixed, not configurable. */
 export const DEFAULT_BASE_URL = 'https://api.xiaomimimo.com/v1'
 
-/** MiMo TTS model id. */
+/** MiMo preset-voice / fallback TTS model id; fixed, not configurable. */
 export const DEFAULT_MODEL = 'mimo-v2.5-tts'
+
+/** MiMo voice-design model id; used whenever the design mode is active. */
+export const VOICE_DESIGN_MODEL = 'mimo-v2.5-tts-voicedesign'
+
+/** MiMo voice-clone model id; used in clone mode. */
+export const VOICE_CLONE_MODEL = 'mimo-v2.5-tts-voiceclone'
+
+/** Which synthesis path runs first; `tts` is the automatic fallback. */
+export type TtsMode = 'voicedesign' | 'voiceclone' | 'tts'
+
+/**
+ * Fallback order, highest priority first. A manually chosen mode starts at its
+ * own position in this chain and only ever falls further down.
+ */
+export const MODE_CHAIN: readonly TtsMode[] = ['voiceclone', 'voicedesign', 'tts']
+
+/** Default synthesis mode: clone first, then design, then preset. */
+export const DEFAULT_MODE: TtsMode = 'voiceclone'
+
+/**
+ * Default voice-design prompt. The user's fixed voice description; the card
+ * can override it, but this is what every synthesis uses unless changed.
+ */
+export const DEFAULT_VOICE_DESIGN_PROMPT = '高中女生，干净清甜真人少女声，有气口呼吸偶尔吞音，不是播音腔，像真人在耳边说话，软软鼻音咬字利落，语速偏快句尾自然软下来，元气弹跳声音落地不飘，情绪变化特别明显：讲喜欢的东西越讲越起劲，被夸会变小声音含笑道嘟囔，笑起来不管不顾笑到岔气，偶尔“诶”“真的假的”脱口而出，对喜欢的人不自觉放软带害羞，嘴硬时小声嘀咕，鼓起勇气才凑近说悄悄话，校园初恋清新风格，夏日午后走廊和风。'
 
 /** Preset voice used when no clone sample is configured. */
 export const DEFAULT_VOICE = 'mimo_default'
@@ -58,14 +82,14 @@ export const DEFAULT_TIMEOUT_MS = 60_000
 export interface TtsSettings {
   /** Credential reference naming the MiMo API key in the credentials store. */
   apiKeyEnv?: string | undefined
-  /** Endpoint base; blank inherits {@link DEFAULT_BASE_URL}. */
-  baseUrl?: string | undefined
-  /** Model id; blank inherits {@link DEFAULT_MODEL}. */
-  model?: string | undefined
+  /** Synthesis mode; blank inherits {@link DEFAULT_MODE}. */
+  mode?: string | undefined
+  /** Voice-design prompt; blank inherits {@link DEFAULT_VOICE_DESIGN_PROMPT}. */
+  voiceDesignPrompt?: string | undefined
   /** Preset voice name; blank inherits {@link DEFAULT_VOICE}. */
   voice?: string | undefined
-  /** Host-local WAV used as the voice-clone reference; blank uses the preset voice. */
-  voiceSamplePath?: string | undefined
+  /** Id of the selected clone reference sample. */
+  cloneSampleId?: string | undefined
   /** Default speaking-style phrase prepended as `<style>…</style>`. */
   style?: string | undefined
   /** Longest accepted text, in characters. */
@@ -78,9 +102,11 @@ export interface TtsSettings {
 export interface TtsStatusView {
   /** Whether the Host resolves a non-empty API key. */
   configured: boolean
-  /** Effective model id. */
+  /** Effective synthesis mode. */
+  mode: TtsMode
+  /** Effective model id: the design model in design mode, else `model`. */
   model: string
-  /** Effective preset voice. */
+  /** Effective preset voice (meaningful on the fallback path). */
   voice: string
   /** Whether the configured voice-clone sample is present on the Host. */
   hasVoiceSample: boolean
@@ -111,6 +137,12 @@ export interface TtsErrorBody {
 export interface TtsSynthesizeRequest {
   /** Text to speak. Markdown is normalized Host-side before synthesis. */
   text: string
+  /** Mode override for auditioning unsaved edits; blank inherits the configured mode. */
+  mode?: string | undefined
+  /** Voice-design prompt override for auditioning unsaved edits. */
+  voiceDesignPrompt?: string | undefined
+  /** Clone-sample id override for auditioning unsaved edits. */
+  cloneSampleId?: string | undefined
   /** Style override (e.g. `开心`, `语速慢`); blank inherits the configured default. */
   style?: string | undefined
   /** Preset-voice override; blank inherits the configured default. */
@@ -122,6 +154,12 @@ export const AUDITION_TEXT = '你好，这是 MiMo 语音合成的试听效果�
 
 /** Route prefix for persisted speech history (list / create / file). */
 export const MIMOTTS_RECORDINGS_PATH = `${MIMOTTS_API_PREFIX}/recordings`
+
+/** Route for the hand-saved voice-description library (list / create / delete). */
+export const MIMOTTS_VOICES_PATH = `${MIMOTTS_API_PREFIX}/voices`
+
+/** Route for the voice-clone reference-audio library. */
+export const MIMOTTS_CLONE_SAMPLES_PATH = `${MIMOTTS_API_PREFIX}/clone-samples`
 
 /**
  * Response header carrying the new recording identity. Its value is the
@@ -160,4 +198,44 @@ export interface TtsRecording {
 export interface TtsRecordingsIndex {
   /** Recorded texts, newest first. */
   entries: TtsRecording[]
+}
+
+/** One hand-saved voice-design description. */
+export interface SavedVoice {
+  /** Stable id (uuid). */
+  id: string
+  /** User-supplied display name. */
+  name: string
+  /** The voice-design prompt. */
+  prompt: string
+  /** ISO timestamp of when it was saved. */
+  createdAt: string
+}
+
+/** The saved-voices index returned to the browser. */
+export interface SavedVoicesIndex {
+  /** Saved voices, newest first. */
+  entries: SavedVoice[]
+}
+
+/** One saved voice-clone reference sample (metadata; audio lives on disk). */
+export interface CloneSample {
+  /** Stable id (uuid). */
+  id: string
+  /** User-supplied display name. */
+  name: string
+  /** On-disk file name inside the sample directory. */
+  fileName: string
+  /** MIME type used in the `data:` URI sent to MiMo. */
+  mime: 'audio/mpeg' | 'audio/wav'
+  /** Raw file size in bytes. */
+  bytes: number
+  /** ISO timestamp of when it was added. */
+  createdAt: string
+}
+
+/** The clone-sample index returned to the browser. */
+export interface CloneSamplesIndex {
+  /** Saved samples, newest first. */
+  entries: CloneSample[]
 }

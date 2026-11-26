@@ -1,13 +1,13 @@
 # @gw/dsh-mimotts — MiMo TTS 语音合成插件（DeepSeek Harness 0.2.0-rc.2）
 
-把助手回复"读出来"的 DSH 插件：**"插件"页里的配置卡片** + **每条已定稿助手回复动作行里的音量按钮** + **带可拖动进度条的内联播放器** + **设置页里的"语音历史"**。语音由小米 MiMo TTS（`mimo-v2.5-tts`）合成，API Key 只存在于宿主侧，浏览器只发送文本、收到 WAV。
+把助手回复"读出来"的 DSH 插件：**"插件"页里的配置卡片** + **每条已定稿助手回复动作行里的音量按钮** + **带可拖动进度条的内联播放器** + **设置页里的"语音历史"**。语音默认由小米 MiMo 的 `mimo-v2.5-tts-voicedesign` 按一段固定音色描述合成，失败时自动降级到 `mimo-v2.5-tts` 预置音色；API Key 只存在于宿主侧，浏览器只发送文本、收到 WAV。
 
 面向 **deepseek-harness `0.2.0-rc.2`**（`engines.dsh: ">=0.2.0-rc.2 <0.3.0"`），完全按照官方插件规范实现：
 
 | 官方规范条目 | 本插件的落点 |
 |---|---|
 | [打包与安装插件](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.0-rc.2/docs/user/develop/basic/publish.zh.md)（bundle 组合包） | `package.json` 声明 `dsh.bundle.patch` + `cordis.patch.yml` 插入 `id: mimotts` 行；同包携带 `dsh.client` 浏览器半侧（裸包名行同时挂载 Host/Client 两侧） |
-| [插件配置](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.0-rc.2/docs/user/develop/basic/config.zh.md)（无硬编码可调参数） | 全部参数走 Schemastery Config + `.volatile()`（接口地址/模型/音色/克隆样本/风格/字数/超时均可配）；密钥 `role('secret')` |
+| [插件配置](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.0-rc.2/docs/user/develop/basic/config.zh.md)（无硬编码可调参数） | 可调参数走 Schemastery Config + `.volatile()`（合成方式/音色描述/预置音色/克隆样本/风格/字数/超时）；接口地址与模型专门写死为小米 MiMo；密钥 `role('secret')` |
 | [即时配置表单](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.0-rc.2/docs/cookbook/adding-a-settings-card.zh.md) | `ctx.configForms`（`mimotts` 命名空间）+ `SettingsFormModel` 标准表单；`ctx.settings.configure({ auto: false })` 关闭自动页策略，配置卡片自己注册进官方 `plugins.bundle.config`（key = npm 包名） |
 | [Web Client Slots](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.0-rc.2/docs/subsystems/slots.zh.md) | `plugins.bundle.config`（插件页配置卡）+ `conversation.chat.assistant-actions`（消息动作行）+ `settings.section`（语音历史页）三个席位，`ctx.slots.inject` 贡献、effect 生命周期托管；跨插件只 `import type` 取 slot 声明 |
 | [Web Server 子系统](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.0-rc.2/docs/subsystems/web-server.zh.md) | `ctx.webServer.register` 挂 `/api/mimotts/status`、`/api/mimotts/synthesize` 两条路由，入口先过 `ctx.connection.requestRejection` 信任栅栏（Host/Origin + 浏览器鉴权），LAN 裸请求无法白嫖 API 额度 |
@@ -18,10 +18,14 @@
 
 1. **「插件」页 → @gw/dsh-mimotts 详情页的配置卡片**（官方 `plugins.bundle.config` 席位，key = 包名）
    - API Key（只写输入框：粘贴即经官方 `credentials/set` 通道存入宿主凭据存储，页面不回显；显示"已配置/未配置"，清空保存不改动已存密钥）
-   - 接口地址（默认 `https://api.xiaomimimo.com/v1`）、模型（默认 `mimo-v2.5-tts`）
-   - 预置音色（**官方 9 音色下拉**：mimo_default、冰糖、茉莉、苏打、白桦、Mia、Chloe、Milo、Dean）/ 音色克隆样本（宿主本地 WAV 路径，24kHz/16bit/单声道，5–15s）
-   - 默认风格（如"开心""语速慢""东北话"；留空由模型自行判断，推荐）、单次最大字符数、请求超时
-   - **试听**：用卡片当前（含未保存修改）的风格/音色合成一句示例，内联播放
+   - **只服务小米 MiMo**：接口地址固定 `https://api.xiaomimimo.com/v1`，模型固定 `mimo-v2.5-tts-voicedesign`（降级 `mimo-v2.5-tts`），两者都不再提供配置入口
+   - **合成方式与兜底顺序**：优先级固定为 **音色克隆 → 音色设计 → 预置音色**，默认选中克隆。手动选哪个就从哪一级开始，失败只往下掉、绝不往上爬；上游报错/超时/无音频才降级，本地错误（没配密钥、空文本）直接停。克隆没选样本时会跳过克隆直接落到设计
+   - **音色克隆**：样本库弹窗里填本地 mp3/wav 路径添加，文件复制进 `<数据根>/clone-samples/`（原文件不动），选中即用；可命名、删除。样本 ≤7 MB（官方限制 base64 后 ≤10 MB）
+   - **音色描述**：多行文本框，默认是一段固定的少女音描述，可改；留空回落到内置默认，旁边「恢复默认」随时可一键还原。音色设计模式下它就是请求里的 `user` 消息
+   - **音色历史**：描述框旁的「历史」按钮打开小窗，列出手动保存过的音色（只在你点「保存当前」时才存，不自动保存）；选中即填回描述框，再保存卡片才生效。存的数据在 `<profile 数据目录>/mimotts-recordings/voices/`，跟语音历史同一根目录、不进 git
+   - 预置音色（**官方 9 音色下拉**：mimo_default、冰糖、茉莉、苏打、白桦、Mia、Chloe、Milo、Dean）/ 默认风格——只在预置音色模式及降级时生效
+   - 单次最大字符数、请求超时
+   - **试听**：用卡片当前（含未保存修改）的模式/描述/风格/音色合成一句示例，内联播放
    - 标准表单行为：脏值预览、"已覆盖/恢复默认"徽标、保存/放弃、只读部署提示
 2. **每条已定稿助手回复底部的音量按钮**（位于该消息动作行，复制/分支之间）
    - 点击 → 宿主合成（Markdown 归一化：不朗读代码块/URL/标记符号）→ 自动播放
@@ -62,7 +66,7 @@ dsh-mimotts/
 │       ├── chat-text.ts    # 从 Chat snapshot 取该消息的可朗读文本
 │       ├── use-audio-player.ts  # 播放引擎（单活播放器）
 │       ├── api.ts  status.ts  slots.ts  locales.ts  styles.ts  SpeakerIcon.tsx
-├── tests/                  # 19 项单测（node --test）
+├── tests/                  # 46 项单测（node --test）
 └── scripts/
     ├── stub-e2e.mjs        # 本地桩服务端到端（无需真实密钥）
     └── live-e2e.mjs        # 真实 MiMo API 端到端（需 MIMO_API_KEY）
@@ -72,7 +76,7 @@ dsh-mimotts/
 
 ```sh
 npm install          # 装依赖（无 prepare 钩子，需手动构建）
-npm test             # 19 项单测
+npm test             # 46 项单测
 node scripts/stub-e2e.mjs
 ```
 
@@ -122,9 +126,24 @@ node scripts/pin-dsh-version.mjs <release> --dry-run  # 只预览不写文件
 
 脚本会自动：把 `@deepseek-ai/dsh-*`（含 dsh-scope）在 `peer` / `dev` 两处改到目标 release；把 `engines.dsh` 推进到 `>=<release> <次版本+1>.0`；把 `dsh.compatibility.dshReleases` 同步写成 `{ "<release>": "compatible" }`；并去 npm 查该 release 配套的 `cordis` / `schemastery` 区间（也可用 `--cordis=...` / `--schemastery=...` 手动指定，跳过网络）。改完 `package.json` 后跑 `npm install` 让 `node_modules` / `package-lock.json` 跟上，再 `npm run build && npm test`。
 
-## MiMo TTS 线格式（与 `mimo-tts-wav` skill 完全一致）
+## MiMo TTS 线格式
 
-`POST {baseUrl}/chat/completions`，头 `api-key: <key>`，体：
+统一 `POST {baseUrl}/chat/completions`，头 `api-key: <key>`；响应 `choices[0].message.audio.data` 是 base64 音频（RIFF 或裸 PCM，裸 PCM 由插件包成 24kHz/16bit/mono WAV）。
+
+**音色设计（默认）**——音色描述在 `user`，要念的正文在 `assistant`，`audio` 里不带 `voice`：
+
+```json
+{
+  "model": "mimo-v2.5-tts-voicedesign",
+  "audio": { "format": "wav" },
+  "messages": [
+    { "role": "user", "content": "高中女生，干净清甜真人少女声……" },
+    { "role": "assistant", "content": "要说的话" }
+  ]
+}
+```
+
+**预置音色（手动选择或设计失败时自动降级）**：
 
 ```json
 {
@@ -134,7 +153,22 @@ node scripts/pin-dsh-version.mjs <release> --dry-run  # 只预览不写文件
 }
 ```
 
-音色克隆时 `audio` 换成 `{ "format": "wav", "voice_audio": { "format": "wav", "data": "<base64 wav>" } }`；响应 `choices[0].message.audio.data` 为 base64 音频（RIFF 或裸 PCM，裸 PCM 由插件包成 24kHz/16bit/mono WAV）。
+**音色克隆**：
+
+```json
+{
+  "model": "mimo-v2.5-tts-voiceclone",
+  "audio": { "format": "wav", "voice": "data:audio/mpeg;base64,<样本 base64>" },
+  "messages": [
+    { "role": "user", "content": "可选风格指令" },
+    { "role": "assistant", "content": "要说的话" }
+  ]
+}
+```
+
+注意官方现行协议是 `audio.voice` 传 `data:` URI，旧的 `voice_audio` 字段已弃用（本插件这次一并修正）。降级只在上游报错/超时/无音频时触发一次。
+
+**关于 Studio 的音色库**：官网 Studio 的 `/open-apis/tts/v2/generate` 支持把设计好的音色注册成 `voiceId` 当预置音色用，但那是带登录态的私有接口，公开 API 的 `audio.voice` 只收 9 个预置 ID。本插件走公开 API，所以采用"每次带同一段描述"的方式复现该音色；同一描述不保证跨次音色完全一致。
 
 ## 已知边界
 

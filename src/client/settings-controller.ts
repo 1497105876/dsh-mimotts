@@ -38,14 +38,14 @@ export interface TtsSettingsState extends SettingsFormShell {
   apiKeyConfigured: boolean
   /** The credential reference naming the key (shown as text, edited only in config). */
   apiKeyEnv: string | undefined
-  /** Endpoint base. */
-  baseUrl: SettingsFieldState
-  /** Model id. */
-  model: SettingsFieldState
+  /** Synthesis mode. */
+  mode: SettingsFieldState
+  /** Voice-design prompt. */
+  voiceDesignPrompt: SettingsFieldState
   /** Preset voice. */
   voice: SettingsFieldState
-  /** Host-local voice-clone sample path. */
-  voiceSamplePath: SettingsFieldState
+  /** Selected clone-sample id. */
+  cloneSampleId: SettingsFieldState
   /** Default speaking style. */
   style: SettingsFieldState
   /** Character budget. */
@@ -77,10 +77,10 @@ const API_KEY_CONTROL = 'apiKey'
 
 /** Section fields the card edits; `apiKeyEnv` stays a read-only ref name. */
 const SECTION_SPECS = [
-  settingsTextField('baseUrl'),
-  settingsTextField('model'),
+  settingsTextField('mode'),
+  settingsTextField('voiceDesignPrompt'),
   settingsTextField('voice'),
-  settingsTextField('voiceSamplePath'),
+  settingsTextField('cloneSampleId'),
   settingsTextField('style'),
   settingsNumberField('maxChars'),
   settingsNumberField('timeoutMs'),
@@ -157,10 +157,10 @@ export class TtsSettingsController {
       apiKey: this.form.field(API_KEY_CONTROL),
       apiKeyConfigured: this.status.getSnapshot().configured,
       apiKeyEnv: this.scope.getSnapshot().value?.apiKeyEnv,
-      baseUrl: this.form.field('baseUrl'),
-      model: this.form.field('model'),
+      mode: this.form.field('mode'),
+      voiceDesignPrompt: this.form.field('voiceDesignPrompt'),
       voice: this.form.field('voice'),
-      voiceSamplePath: this.form.field('voiceSamplePath'),
+      cloneSampleId: this.form.field('cloneSampleId'),
       style: this.form.field('style'),
       maxChars: this.form.field('maxChars'),
       timeoutMs: this.form.field('timeoutMs'),

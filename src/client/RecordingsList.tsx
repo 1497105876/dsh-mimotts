@@ -11,11 +11,20 @@ import {
   deleteRecordingVersion, fetchRecordings, recordingFileUrl, resynthesizeRecording, TtsClientError,
 } from './api.ts'
 import type { TtsRecordingsIndex } from '../settings.ts'
+import { ConfirmDeleteButton } from './ConfirmDeleteButton.tsx'
 import type { MimottsLocaleKey } from './locales.ts'
 
 /** Props: the localized copy function bound to this plugin's dictionary. */
 export interface RecordingsListProps {
   t: (key: MimottsLocaleKey) => string
+}
+
+/** Localized short label for a model id; unknown ids are shown verbatim. */
+function modelLabel(model: string, t: (key: MimottsLocaleKey) => string): string {
+  if (model === 'mimo-v2.5-tts-voicedesign') return t('labelDesign')
+  if (model === 'mimo-v2.5-tts-voiceclone') return t('labelClone')
+  if (model === 'mimo-v2.5-tts') return t('labelTts')
+  return model
 }
 
 /**
@@ -60,31 +69,33 @@ export function RecordingsList({ t }: RecordingsListProps) {
       {error !== null ? <p className="mimotts-fieldError" role="status">{error}</p> : null}
       {index.entries.map((entry) => (
         <div key={entry.id} className="mimotts-recording">
-          <p className="mimotts-recordingText" title={entry.text}>{entry.text}</p>
+          <div className="mimotts-recordingHead">
+            <p className="mimotts-recordingText" title={entry.text}>{entry.text}</p>
+            <button
+              type="button"
+              className="mimotts-recButton"
+              disabled={busyRec === entry.id}
+              title={t('reSynthesizeHint')}
+              onClick={() => { onResynth(entry.id) }}
+            >
+              {busyRec === entry.id ? t('reSynthesizing') : t('reSynthesize')}
+            </button>
+          </div>
           <ul className="mimotts-versions">
             {entry.versions.map((version) => (
               <li key={version.id} className="mimotts-version">
                 <audio className="mimotts-versionAudio" src={recordingFileUrl(entry.id, version.id)} controls preload="none" />
                 <span className="mimotts-versionMeta">
                   {new Date(version.createdAt).toLocaleString()}
+                  {` · ${modelLabel(version.model, t)}`}
                   {version.voice !== null ? ` · ${version.voice}` : ''}
                   {version.style !== null ? ` · ${version.style}` : ''}
                 </span>
-                <button
-                  type="button"
-                  className="mimotts-recButton"
-                  disabled={busyRec === entry.id}
-                  onClick={() => { onResynth(entry.id) }}
-                >
-                  {busyRec === entry.id ? t('reSynthesizing') : t('reSynthesize')}
-                </button>
-                <button
-                  type="button"
-                  className="mimotts-recButton"
-                  onClick={() => { onDelete(entry.id, version.id) }}
-                >
-                  {t('deleteVersion')}
-                </button>
+                <ConfirmDeleteButton
+                  label={t('deleteVersion')}
+                  confirmLabel={t('confirmDelete')}
+                  onConfirm={() => { onDelete(entry.id, version.id) }}
+                />
               </li>
             ))}
           </ul>
