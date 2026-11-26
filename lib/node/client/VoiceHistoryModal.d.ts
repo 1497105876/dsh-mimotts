@@ -21,4 +21,4 @@ export interface VoiceHistoryModalProps {
     t: (key: MimottsLocaleKey) => string;
 }
 /** Render the modal, or null when it is not mounted. */
-export declare function VoiceHistoryModal({ currentPrompt, disabled, onPick, onClose, t }: VoiceHistoryModalProps): import("react").JSX.Element;
+export declare function VoiceHistoryModal({ currentPrompt, disabled, onPick, onClose, t }: VoiceHistoryModalProps): import("react").ReactPortal;

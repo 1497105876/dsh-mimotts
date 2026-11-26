@@ -15,10 +15,12 @@ export interface CloneSampleModalProps {
     disabled: boolean;
     /** Stage a sample id into the card's draft. */
     onPick: (id: string) => void;
+    /** A sample was removed; the card can clear a stale selection. */
+    onDeleted: (id: string) => void;
     /** Close the modal. */
     onClose: () => void;
     /** Localized copy. */
     t: (key: MimottsLocaleKey) => string;
 }
 /** Render the modal. */
-export declare function CloneSampleModal({ currentId, disabled, onPick, onClose, t }: CloneSampleModalProps): import("react").JSX.Element;
+export declare function CloneSampleModal({ currentId, disabled, onPick, onDeleted, onClose, t }: CloneSampleModalProps): import("react").ReactPortal;

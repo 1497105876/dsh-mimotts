@@ -8,6 +8,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { deleteVoice, fetchVoices, saveVoice } from './api.ts'
 import type { SavedVoicesIndex } from '../settings.ts'
 import type { MimottsLocaleKey } from './locales.ts'
@@ -47,7 +48,13 @@ export function VoiceHistoryModal({ currentPrompt, disabled, onPick, onClose, t 
       if (event.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKey)
-    return () => { window.removeEventListener('keydown', onKey) }
+    // 弹窗开着时别让背景跟着滚。
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = previousOverflow
+    }
   }, [onClose])
 
   const onSave = useCallback(() => {
@@ -67,7 +74,7 @@ export function VoiceHistoryModal({ currentPrompt, disabled, onPick, onClose, t 
       .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
   }, [load])
 
-  return (
+  return createPortal(
     <div
       className="mimotts-modalBackdrop"
       onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}
@@ -129,6 +136,7 @@ export function VoiceHistoryModal({ currentPrompt, disabled, onPick, onClose, t 
         </div>
         <p className="mimotts-auditionHint">{t('voiceSaveHint')}</p>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

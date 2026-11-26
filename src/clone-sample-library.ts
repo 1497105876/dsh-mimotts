@@ -9,7 +9,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { copyFile, mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { recordingsRoot } from './recordings.js'
 import type { CloneSample, CloneSamplesIndex } from './settings.ts'
@@ -96,11 +96,14 @@ export async function saveCloneSample(
   if (!(ALLOWED_SAMPLE_EXTENSIONS as readonly string[]).includes(extension)) {
     throw new Error('只支持 mp3 和 wav 格式的音频样本。')
   }
-  const bytes = await readFile(sourcePath)
-  if (bytes.length === 0) throw new Error('音频样本是空文件。')
-  if (bytes.length > MAX_SAMPLE_BYTES) {
+  // 先看大小再读内容：误传一个大文件时不该先把它整个读进内存。
+  const info = await stat(sourcePath)
+  if (!info.isFile()) throw new Error('该路径不是文件。')
+  if (info.size === 0) throw new Error('音频样本是空文件。')
+  if (info.size > MAX_SAMPLE_BYTES) {
     throw new Error(`音频样本不能超过 ${Math.round(MAX_SAMPLE_BYTES / 1024 / 1024)} MB。`)
   }
+  const bytes = await readFile(sourcePath)
 
   const id = randomUUID()
   const fileName = `${id}${extension}`

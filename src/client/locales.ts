@@ -24,7 +24,8 @@ export type MimottsLocaleKey =
   | 'baseUrl' | 'baseUrlHint'
   | 'mode' | 'modeHint' | 'modeDesign' | 'modeClone' | 'modeTts'
   | 'voiceDesignPrompt' | 'voiceDesignPromptHint'
-  | 'cloneSample' | 'cloneNoSample' | 'cloneManage'
+  | 'labelDesign' | 'labelClone' | 'labelTts'
+  | 'cloneSample' | 'cloneNoSample' | 'cloneManage' | 'cloneMissing'
   | 'cloneSampleTitle' | 'cloneSampleHint' | 'cloneSampleEmpty' | 'cloneCurrent'
   | 'clonePathPlaceholder' | 'cloneNamePlaceholder' | 'cloneAdd' | 'cloneSaveHint'
   | 'cloneStyleHint'
@@ -81,9 +82,13 @@ export const en: Record<MimottsLocaleKey, string> = {
   modeTts: 'Preset TTS',
   voiceDesignPrompt: 'Voice description',
   voiceDesignPromptHint: 'Sent as the user message. Describe age, timbre, mood and pace in 1–4 sentences; leave blank to use the built-in default.',
+  labelDesign: 'Voice design',
+  labelClone: 'Voice clone',
+  labelTts: 'Preset voice',
   cloneSample: 'Reference sample',
   cloneSampleHint: 'Pick a saved sample from the library. The original file is copied into the plugin data directory; deleting the original will not break it.',
   cloneNoSample: 'No sample selected',
+  cloneMissing: 'Selected sample is missing',
   cloneManage: 'Manage samples',
   cloneSampleTitle: 'Voice-clone samples',
   cloneSampleEmpty: 'No samples yet. Add one below with a local mp3 or wav path.',
@@ -96,7 +101,7 @@ export const en: Record<MimottsLocaleKey, string> = {
   model: 'Fallback model',
   modelHint: 'Used by preset TTS, including the automatic fallback; blank uses mimo-v2.5-tts.',
   voice: 'Preset voice',
-  voiceHint: 'Pick a preset voice; ignored while a voice-clone sample is set.',
+  voiceHint: 'Used in preset mode and whenever clone or design falls back.',
   voiceSamplePath: 'Voice-clone sample (Host path)',
   voiceSamplePathHint: 'A 5–15 s WAV (24 kHz / 16-bit / mono) on the Host. Leave blank to speak with the preset voice.',
   style: 'Default speaking style',
@@ -173,9 +178,13 @@ export const zh: Record<MimottsLocaleKey, string> = {
   modeTts: '预置音色',
   voiceDesignPrompt: '音色描述',
   voiceDesignPromptHint: '作为 user 消息发送。用 1–4 句写清年龄、质感、情绪和语速；留空则使用内置默认描述。',
+  labelDesign: '音色设计',
+  labelClone: '音色克隆',
+  labelTts: '预置音色',
   cloneSample: '参考音频',
   cloneSampleHint: '从样本库里选一段。添加时会把文件复制进插件数据目录，原文件删了也不影响。',
   cloneNoSample: '未选择样本',
+  cloneMissing: '所选样本已不存在',
   cloneManage: '管理样本',
   cloneSampleTitle: '音色克隆样本',
   cloneSampleEmpty: '还没有样本。在下面填本地 mp3/wav 路径添加。',
@@ -188,7 +197,7 @@ export const zh: Record<MimottsLocaleKey, string> = {
   model: '兜底模型',
   modelHint: '预置音色模式及自动降级时使用；留空使用 mimo-v2.5-tts。',
   voice: '预置音色',
-  voiceHint: '从预置音色中选择；配置了克隆样本时忽略此项。',
+  voiceHint: '预置模式下使用；克隆或设计降级时也用它兜底。',
   voiceSamplePath: '音色克隆样本（宿主路径）',
   voiceSamplePathHint: '宿主上的 5–15 秒 WAV（24kHz/16bit/单声道）。留空则使用预置音色。',
   style: '默认风格',

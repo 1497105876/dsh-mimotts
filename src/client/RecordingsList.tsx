@@ -18,10 +18,11 @@ export interface RecordingsListProps {
   t: (key: MimottsLocaleKey) => string
 }
 
-/** Short human label for a model id; unknown ids are shown verbatim. */
-function modelLabel(model: string): string {
-  if (model === 'mimo-v2.5-tts-voicedesign') return '音色设计'
-  if (model === 'mimo-v2.5-tts') return '预置音色'
+/** Localized short label for a model id; unknown ids are shown verbatim. */
+function modelLabel(model: string, t: (key: MimottsLocaleKey) => string): string {
+  if (model === 'mimo-v2.5-tts-voicedesign') return t('labelDesign')
+  if (model === 'mimo-v2.5-tts-voiceclone') return t('labelClone')
+  if (model === 'mimo-v2.5-tts') return t('labelTts')
   return model
 }
 
@@ -85,7 +86,7 @@ export function RecordingsList({ t }: RecordingsListProps) {
                 <audio className="mimotts-versionAudio" src={recordingFileUrl(entry.id, version.id)} controls preload="none" />
                 <span className="mimotts-versionMeta">
                   {new Date(version.createdAt).toLocaleString()}
-                  {` · ${modelLabel(version.model)}`}
+                  {` · ${modelLabel(version.model, t)}`}
                   {version.voice !== null ? ` · ${version.voice}` : ''}
                   {version.style !== null ? ` · ${version.style}` : ''}
                 </span>

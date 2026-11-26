@@ -142,9 +142,11 @@ export const CSS = `
 .mimotts-advanced:not([open]) > :not(.mimotts-advancedSummary) { display: none; }
 
 .mimotts-voiceButtons { display: flex; gap: 8px; flex: 0 0 auto; }
+/* 下拉跟在按钮前面时吃掉剩余宽度，别被按钮挤成一条缝。 */
+.mimotts-voiceButtons > .mimotts-select { flex: 1 1 auto; min-width: 0; }
 
 .mimotts-modalBackdrop {
-  position: fixed; inset: 0; z-index: 100;
+  position: fixed; inset: 0; z-index: 1000;
   display: flex; align-items: center; justify-content: center; padding: 24px;
   background: rgba(0, 0, 0, 0.35);
 }

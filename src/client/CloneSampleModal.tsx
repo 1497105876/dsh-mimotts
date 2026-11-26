@@ -8,6 +8,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { deleteCloneSample, fetchCloneSamples, saveCloneSample } from './api.ts'
 import type { CloneSamplesIndex } from '../settings.ts'
 import type { MimottsLocaleKey } from './locales.ts'
@@ -20,6 +21,8 @@ export interface CloneSampleModalProps {
   disabled: boolean
   /** Stage a sample id into the card's draft. */
   onPick: (id: string) => void
+  /** A sample was removed; the card can clear a stale selection. */
+  onDeleted: (id: string) => void
   /** Close the modal. */
   onClose: () => void
   /** Localized copy. */
@@ -27,7 +30,7 @@ export interface CloneSampleModalProps {
 }
 
 /** Render the modal. */
-export function CloneSampleModal({ currentId, disabled, onPick, onClose, t }: CloneSampleModalProps) {
+export function CloneSampleModal({ currentId, disabled, onPick, onDeleted, onClose, t }: CloneSampleModalProps) {
   const [index, setIndex] = useState<CloneSamplesIndex | null>(null)
   const [path, setPath] = useState('')
   const [name, setName] = useState('')
@@ -48,7 +51,12 @@ export function CloneSampleModal({ currentId, disabled, onPick, onClose, t }: Cl
       if (event.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKey)
-    return () => { window.removeEventListener('keydown', onKey) }
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = previousOverflow
+    }
   }, [onClose])
 
   const onSave = useCallback(() => {
@@ -56,19 +64,25 @@ export function CloneSampleModal({ currentId, disabled, onPick, onClose, t }: Cl
     setBusy(true)
     setError(null)
     saveCloneSample(path.trim(), name.trim())
-      .then(() => { setPath(''); setName(''); load() })
+      .then((entry) => {
+        setPath('')
+        setName('')
+        // 新加的样本直接选中，省得用户再点一次「用这个」。
+        onPick(entry.id)
+        load()
+      })
       .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
       .finally(() => { setBusy(false) })
-  }, [busy, path, name, load])
+  }, [busy, path, name, onPick, load])
 
   const onDelete = useCallback((id: string) => {
     setError(null)
     deleteCloneSample(id)
-      .then(load)
+      .then(() => { onDeleted(id); load() })
       .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
-  }, [load])
+  }, [load, onDeleted])
 
-  return (
+  return createPortal(
     <div
       className="mimotts-modalBackdrop"
       onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}
@@ -140,6 +154,7 @@ export function CloneSampleModal({ currentId, disabled, onPick, onClose, t }: Cl
         </div>
         <p className="mimotts-auditionHint">{t('cloneSaveHint')}</p>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
