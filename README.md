@@ -7,7 +7,7 @@
 | 官方规范条目 | 本插件的落点 |
 |---|---|
 | [打包与安装插件](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.0-rc.2/docs/user/develop/basic/publish.zh.md)（bundle 组合包） | `package.json` 声明 `dsh.bundle.patch` + `cordis.patch.yml` 插入 `id: mimotts` 行；同包携带 `dsh.client` 浏览器半侧（裸包名行同时挂载 Host/Client 两侧） |
-| [插件配置](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.0-rc.2/docs/user/develop/basic/config.zh.md)（无硬编码可调参数） | 全部参数走 Schemastery Config + `.volatile()`（接口地址/模型/音色/克隆样本/风格/字数/超时均可配）；密钥 `role('secret')` |
+| [插件配置](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.0-rc.2/docs/user/develop/basic/config.zh.md)（无硬编码可调参数） | 可调参数走 Schemastery Config + `.volatile()`（合成方式/音色描述/预置音色/克隆样本/风格/字数/超时）；接口地址与模型专门写死为小米 MiMo；密钥 `role('secret')` |
 | [即时配置表单](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.0-rc.2/docs/cookbook/adding-a-settings-card.zh.md) | `ctx.configForms`（`mimotts` 命名空间）+ `SettingsFormModel` 标准表单；`ctx.settings.configure({ auto: false })` 关闭自动页策略，配置卡片自己注册进官方 `plugins.bundle.config`（key = npm 包名） |
 | [Web Client Slots](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.0-rc.2/docs/subsystems/slots.zh.md) | `plugins.bundle.config`（插件页配置卡）+ `conversation.chat.assistant-actions`（消息动作行）+ `settings.section`（语音历史页）三个席位，`ctx.slots.inject` 贡献、effect 生命周期托管；跨插件只 `import type` 取 slot 声明 |
 | [Web Server 子系统](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.0-rc.2/docs/subsystems/web-server.zh.md) | `ctx.webServer.register` 挂 `/api/mimotts/status`、`/api/mimotts/synthesize` 两条路由，入口先过 `ctx.connection.requestRejection` 信任栅栏（Host/Origin + 浏览器鉴权），LAN 裸请求无法白嫖 API 额度 |
@@ -18,11 +18,11 @@
 
 1. **「插件」页 → @gw/dsh-mimotts 详情页的配置卡片**（官方 `plugins.bundle.config` 席位，key = 包名）
    - API Key（只写输入框：粘贴即经官方 `credentials/set` 通道存入宿主凭据存储，页面不回显；显示"已配置/未配置"，清空保存不改动已存密钥）
-   - 接口地址（默认 `https://api.xiaomimimo.com/v1`）
-   - **合成方式**：音色设计（默认，`mimo-v2.5-tts-voicedesign`）或预置音色（`mimo-v2.5-tts`）。音色设计在上游报错/超时/无音频时自动用预置音色重试一次；本地错误（没配密钥、空文本、样本读不到）不重试
+   - **只服务小米 MiMo**：接口地址固定 `https://api.xiaomimimo.com/v1`，模型固定 `mimo-v2.5-tts-voicedesign`（降级 `mimo-v2.5-tts`），两者都不再提供配置入口
+   - **合成方式**：音色设计（默认）或预置音色。音色设计在上游报错/超时/无音频时自动用预置音色重试一次；本地错误（没配密钥、空文本、样本读不到）不重试
    - **音色描述**：多行文本框，默认是一段固定的少女音描述，可改；留空回落到内置默认，旁边「恢复默认」随时可一键还原。音色设计模式下它就是请求里的 `user` 消息
    - **音色历史**：描述框旁的「历史」按钮打开小窗，列出手动保存过的音色（只在你点「保存当前」时才存，不自动保存）；选中即填回描述框，再保存卡片才生效。存的数据在 `<profile 数据目录>/mimotts-recordings/voices/`，跟语音历史同一根目录、不进 git
-   - 兜底模型（默认 `mimo-v2.5-tts`）、预置音色（**官方 9 音色下拉**：mimo_default、冰糖、茉莉、苏打、白桦、Mia、Chloe、Milo、Dean）/ 音色克隆样本（宿主本地 WAV 路径，24kHz/16bit/单声道，5–15s）、默认风格——这些只在预置音色模式及降级时生效
+   - 预置音色（**官方 9 音色下拉**：mimo_default、冰糖、茉莉、苏打、白桦、Mia、Chloe、Milo、Dean）/ 音色克隆样本（宿主本地 WAV 路径，24kHz/16bit/单声道，5–15s）、默认风格——这些只在预置音色模式及降级时生效
    - 单次最大字符数、请求超时
    - **试听**：用卡片当前（含未保存修改）的模式/描述/风格/音色合成一句示例，内联播放
    - 标准表单行为：脏值预览、"已覆盖/恢复默认"徽标、保存/放弃、只读部署提示

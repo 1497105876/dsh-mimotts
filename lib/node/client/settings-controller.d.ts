@@ -24,14 +24,10 @@ export interface TtsSettingsState extends SettingsFormShell {
     apiKeyConfigured: boolean;
     /** The credential reference naming the key (shown as text, edited only in config). */
     apiKeyEnv: string | undefined;
-    /** Endpoint base. */
-    baseUrl: SettingsFieldState;
     /** Synthesis mode. */
     mode: SettingsFieldState;
     /** Voice-design prompt. */
     voiceDesignPrompt: SettingsFieldState;
-    /** Fallback model id. */
-    model: SettingsFieldState;
     /** Preset voice. */
     voice: SettingsFieldState;
     /** Host-local voice-clone sample path. */

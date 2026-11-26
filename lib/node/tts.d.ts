@@ -84,10 +84,8 @@ export interface TtsEngineDeps {
  */
 export declare function resolveEngineConfig(section: {
     apiKey?: string | undefined;
-    baseUrl?: string | undefined;
     mode?: string | undefined;
     voiceDesignPrompt?: string | undefined;
-    model?: string | undefined;
     voice?: string | undefined;
     voiceSamplePath?: string | undefined;
     style?: string | undefined;

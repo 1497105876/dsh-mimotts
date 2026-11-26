@@ -28,10 +28,10 @@ export const MIMOTTS_STATUS_PATH = `${MIMOTTS_API_PREFIX}/status`
 /** `POST` route synthesizing one text into WAV audio. */
 export const MIMOTTS_SYNTHESIZE_PATH = `${MIMOTTS_API_PREFIX}/synthesize`
 
-/** MiMo platform endpoint base; `/chat/completions` is appended. */
+/** MiMo platform endpoint base; fixed, not configurable. */
 export const DEFAULT_BASE_URL = 'https://api.xiaomimimo.com/v1'
 
-/** MiMo preset-voice / fallback TTS model id. */
+/** MiMo preset-voice / fallback TTS model id; fixed, not configurable. */
 export const DEFAULT_MODEL = 'mimo-v2.5-tts'
 
 /** MiMo voice-design model id; used whenever the design mode is active. */
@@ -73,14 +73,10 @@ export const DEFAULT_TIMEOUT_MS = 60_000
 export interface TtsSettings {
   /** Credential reference naming the MiMo API key in the credentials store. */
   apiKeyEnv?: string | undefined
-  /** Endpoint base; blank inherits {@link DEFAULT_BASE_URL}. */
-  baseUrl?: string | undefined
   /** Synthesis mode; blank inherits {@link DEFAULT_MODE}. */
   mode?: string | undefined
   /** Voice-design prompt; blank inherits {@link DEFAULT_VOICE_DESIGN_PROMPT}. */
   voiceDesignPrompt?: string | undefined
-  /** Model id used by the fallback TTS path; blank inherits {@link DEFAULT_MODEL}. */
-  model?: string | undefined
   /** Preset voice name; blank inherits {@link DEFAULT_VOICE}. */
   voice?: string | undefined
   /** Host-local WAV used as the voice-clone reference; blank uses the preset voice. */

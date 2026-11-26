@@ -44,14 +44,10 @@ export const name = 'mimotts'
 export interface Config {
   /** Credential reference naming the MiMo API key in the credentials store. */
   apiKeyEnv: Volatile<string | undefined>
-  /** Endpoint base; `/chat/completions` is appended. */
-  baseUrl: Volatile<string | undefined>
   /** Synthesis mode: voice design first, or preset TTS directly. */
   mode: Volatile<string | undefined>
   /** Voice-design prompt sent as the `user` message. */
   voiceDesignPrompt: Volatile<string | undefined>
-  /** Fallback TTS model id. */
-  model: Volatile<string | undefined>
   /** Preset voice name used when no clone sample is configured. */
   voice: Volatile<string | undefined>
   /** Host-local WAV (24 kHz / 16-bit / mono, 5–15 s) used as the voice-clone reference. */
@@ -66,10 +62,8 @@ export interface Config {
 
 export const Config = z.object({
   apiKeyEnv: z.string().role('credential-ref').default(DEFAULT_CREDENTIAL_REF).volatile(),
-  baseUrl: z.string().default(DEFAULT_BASE_URL).volatile(),
   mode: z.union([z.const('voicedesign'), z.const('tts')]).default(DEFAULT_MODE).volatile(),
   voiceDesignPrompt: z.string().default(DEFAULT_VOICE_DESIGN_PROMPT).volatile(),
-  model: z.string().default(DEFAULT_MODEL).volatile(),
   voice: z.string().default(DEFAULT_VOICE).volatile(),
   voiceSamplePath: z.string().volatile(),
   style: z.string().volatile(),
@@ -105,10 +99,8 @@ async function resolveEngineSnapshot(ctx: Context, config: Config): Promise<Retu
   }
   return resolveEngineConfig({
     apiKey,
-    baseUrl: config.baseUrl.get(),
     mode: config.mode.get(),
     voiceDesignPrompt: config.voiceDesignPrompt.get(),
-    model: config.model.get(),
     voice: config.voice.get(),
     voiceSamplePath: config.voiceSamplePath.get(),
     style: config.style.get(),
@@ -202,10 +194,10 @@ export function apply(ctx: Context, config: Config): void {
           const status: TtsStatusView = {
             configured: engine.apiKey !== '',
             mode: engine.mode,
-            model: engine.mode === 'voicedesign' ? VOICE_DESIGN_MODEL : engine.model,
+            model: engine.mode === 'voicedesign' ? VOICE_DESIGN_MODEL : DEFAULT_MODEL,
             voice: engine.voice,
             hasVoiceSample,
-            baseUrl: engine.baseUrl,
+            baseUrl: DEFAULT_BASE_URL,
           }
           sendJson(res, 200, status)
         })()

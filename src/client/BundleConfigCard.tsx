@@ -253,30 +253,6 @@ export function BundleConfigCard({ view, useForm, edit, resetField, save, discar
             ? `${t('apiKeyRef')} ${state.apiKeyEnv}`
             : t('apiKeyRefDefault')}
         </p>
-        <SettingsValueField
-          id="mimotts-base-url"
-          label={t('baseUrl')}
-          hint={t('baseUrlHint')}
-          overriddenLabel={t('overridden')}
-          resetLabel={t('reset')}
-          invalidLabel={t('invalidNumber')}
-          disabled={disabled}
-          {...state.baseUrl}
-          onEdit={(text) => { edit('baseUrl', text) }}
-          onReset={() => { resetField('baseUrl') }}
-        />
-        <SettingsValueField
-          id="mimotts-model"
-          label={t('model')}
-          hint={t('modelHint')}
-          overriddenLabel={t('overridden')}
-          resetLabel={t('reset')}
-          invalidLabel={t('invalidNumber')}
-          disabled={disabled}
-          {...state.model}
-          onEdit={(text) => { edit('model', text) }}
-          onReset={() => { resetField('model') }}
-        />
         {designMode ? presetFields : null}
         <SettingsValueField
           id="mimotts-max-chars"

@@ -22,9 +22,9 @@ export declare const MIMOTTS_API_PREFIX = "/api/mimotts";
 export declare const MIMOTTS_STATUS_PATH = "/api/mimotts/status";
 /** `POST` route synthesizing one text into WAV audio. */
 export declare const MIMOTTS_SYNTHESIZE_PATH = "/api/mimotts/synthesize";
-/** MiMo platform endpoint base; `/chat/completions` is appended. */
+/** MiMo platform endpoint base; fixed, not configurable. */
 export declare const DEFAULT_BASE_URL = "https://api.xiaomimimo.com/v1";
-/** MiMo preset-voice / fallback TTS model id. */
+/** MiMo preset-voice / fallback TTS model id; fixed, not configurable. */
 export declare const DEFAULT_MODEL = "mimo-v2.5-tts";
 /** MiMo voice-design model id; used whenever the design mode is active. */
 export declare const VOICE_DESIGN_MODEL = "mimo-v2.5-tts-voicedesign";
@@ -57,14 +57,10 @@ export declare const DEFAULT_TIMEOUT_MS = 60000;
 export interface TtsSettings {
     /** Credential reference naming the MiMo API key in the credentials store. */
     apiKeyEnv?: string | undefined;
-    /** Endpoint base; blank inherits {@link DEFAULT_BASE_URL}. */
-    baseUrl?: string | undefined;
     /** Synthesis mode; blank inherits {@link DEFAULT_MODE}. */
     mode?: string | undefined;
     /** Voice-design prompt; blank inherits {@link DEFAULT_VOICE_DESIGN_PROMPT}. */
     voiceDesignPrompt?: string | undefined;
-    /** Model id used by the fallback TTS path; blank inherits {@link DEFAULT_MODEL}. */
-    model?: string | undefined;
     /** Preset voice name; blank inherits {@link DEFAULT_VOICE}. */
     voice?: string | undefined;
     /** Host-local WAV used as the voice-clone reference; blank uses the preset voice. */
