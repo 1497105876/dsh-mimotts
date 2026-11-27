@@ -143,7 +143,8 @@ test('createSayTool：指定角色缺失时 usedDefault 透出来，提示如实
     )
     assert.equal(result.usedDefault, true)
     const text = tool.output.render({}, result).map(part => part.text).join('')
-    assert.match(text, /指定的角色没有/)
+    assert.match(text, /指定的音色\/样本不存在/)
+    assert.match(text, /如实告诉用户/)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

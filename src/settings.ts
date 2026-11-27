@@ -82,10 +82,26 @@ export const DEFAULT_SAMPLE_ROOT = 'Z:\\GenshinVoice\\sample'
 export const DEFAULT_CHARACTER = '胡桃'
 /** Default sample file inside the character directory. */
 export const DEFAULT_SAMPLE_FILE = '胡桃1.wav'
-/** The nine official preset voices accepted by the MiMo `tts` model. */
-export const PRESET_VOICES: readonly string[] = Object.freeze([
-  'mimo_default', '冰糖', '茉莉', '苏打', '白桦', 'Mia', 'Chloe', 'Milo', 'Dean',
+/**
+ * The nine official preset voices accepted by the MiMo `tts` model. Single
+ * source of truth for both the settings card (display names) and the Agent
+ * tool's enum — keeping two copies drifting apart would let the card offer a
+ * voice the tool then rejects.
+ */
+export const PRESET_VOICES: readonly { id: string; name: string }[] = Object.freeze([
+  { id: 'mimo_default', name: 'MiMo-默认' },
+  { id: '冰糖', name: '冰糖' },
+  { id: '茉莉', name: '茉莉' },
+  { id: '苏打', name: '苏打' },
+  { id: '白桦', name: '白桦' },
+  { id: 'Mia', name: 'Mia' },
+  { id: 'Chloe', name: 'Chloe' },
+  { id: 'Milo', name: 'Milo' },
+  { id: 'Dean', name: 'Dean' },
 ])
+
+/** Bare voice ids, for enum/includes checks. */
+export const PRESET_VOICE_IDS: readonly string[] = Object.freeze(PRESET_VOICES.map(voice => voice.id))
 
 /**
  * The resolved settings section, as the settings form projects it. The API

@@ -152,22 +152,30 @@ export async function resolveCatalogSample(
   const prefixed = uploaded.filter(entry =>
     entry.name.startsWith(target) && /^\d+$/.test(entry.name.slice(target.length)))
   const hits = [...exact, ...prefixed]
+  if (wanted === '' && hits.length > 0) return asUploaded(hits[0], false)
   if (wanted !== '') {
-    const exact = hits.find(entry => entry.fileName === wanted || entry.name === wanted)
-    if (exact !== undefined) return asUploaded(exact, false)
-  } else if (hits.length > 0) {
-    return asUploaded(hits[0], false)
+    const hit = hits.find(entry => entry.fileName === wanted || entry.name === wanted)
+    if (hit !== undefined) return asUploaded(hit, false)
   }
 
-  // 2. 外部目录：角色目录里挑指定文件，或默认文件，或第一个。
-  if (options.root.trim() !== '') {
-    const files = await deps.listAudio(join(options.root, target)).catch(() => [] as string[])
-    if (files.length > 0) {
-      const chosen = wanted === ''
-        ? (files.includes(options.defaultSample) ? options.defaultSample : files[0])
-        : files.find(file => file === wanted)
-      if (chosen !== undefined) return asDirectory(target, chosen, false)
-    }
+  // 2. 外部目录：命中指定文件就用它；没指定就用默认文件或第一个。
+  const dirFiles = options.root.trim() === ''
+    ? [] as string[]
+    : await deps.listAudio(join(options.root, target)).catch(() => [] as string[])
+  if (wanted !== '' && dirFiles.length > 0) {
+    const hit = dirFiles.find(file => file === wanted)
+    if (hit !== undefined) return asDirectory(target, hit, false)
+  }
+  if (wanted === '' && dirFiles.length > 0) {
+    const chosen = dirFiles.includes(options.defaultSample) ? options.defaultSample : dirFiles[0]
+    return asDirectory(target, chosen, false)
+  }
+
+  // 2.5 指定的样本名不存在，但这个角色本身有样本：用同角色的第一条，
+  // 别因为一个文件名写错就把整个人换掉。
+  if (wanted !== '') {
+    if (hits.length > 0) return asUploaded(hits[0], true)
+    if (dirFiles.length > 0) return asDirectory(target, dirFiles[0], true)
   }
 
   // 3. 接力失败：退回默认角色的上传样本，再退回默认角色的外部目录。

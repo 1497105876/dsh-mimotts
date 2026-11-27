@@ -64,8 +64,18 @@ export declare const DEFAULT_SAMPLE_ROOT = "Z:\\GenshinVoice\\sample";
 export declare const DEFAULT_CHARACTER = "\u80E1\u6843";
 /** Default sample file inside the character directory. */
 export declare const DEFAULT_SAMPLE_FILE = "\u80E1\u68431.wav";
-/** The nine official preset voices accepted by the MiMo `tts` model. */
-export declare const PRESET_VOICES: readonly string[];
+/**
+ * The nine official preset voices accepted by the MiMo `tts` model. Single
+ * source of truth for both the settings card (display names) and the Agent
+ * tool's enum — keeping two copies drifting apart would let the card offer a
+ * voice the tool then rejects.
+ */
+export declare const PRESET_VOICES: readonly {
+    id: string;
+    name: string;
+}[];
+/** Bare voice ids, for enum/includes checks. */
+export declare const PRESET_VOICE_IDS: readonly string[];
 /**
  * The resolved settings section, as the settings form projects it. The API
  * key is referenced, never stored: `apiKeyEnv` names a credential in the

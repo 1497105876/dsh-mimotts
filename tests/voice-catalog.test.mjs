@@ -69,6 +69,27 @@ test('跨库接力：角色不存在时回落默认胡桃1并标记', async () =
   assert.equal(found.usedDefault, true)
 })
 
+test('跨库接力：sample 名写错时用同角色第一条，不整个换人', async () => {
+  // 刻晴只存在于外部目录，用来单独验证「同角色回落」
+  const found = await resolveCatalogSample(
+    { ...base, character: '刻晴', sample: '刻晴9.wav' },
+    deps({ [join(ROOT, '刻晴')]: ['刻晴1.wav', '刻晴2.wav'] }),
+  )
+  assert.equal(found.source, 'directory')
+  assert.match(found.label, /刻晴1\.wav$/, '应回落到同角色第一个样本')
+  assert.equal(found.usedDefault, true, '要标记出来，好让模型如实说明')
+})
+
+test('跨库接力：上传库有该角色但 sample 名写错，同样回落到它自己', async () => {
+  const found = await resolveCatalogSample(
+    { ...base, character: '甘雨', sample: '甘雨9.wav' },
+    deps(),
+  )
+  assert.equal(found.source, 'uploaded')
+  assert.equal(found.label, '甘雨')
+  assert.equal(found.usedDefault, true)
+})
+
 test('跨库接力：默认角色自己也没有时返回 undefined', async () => {
   const found = await resolveCatalogSample(
     { ...base, character: '不存在' },

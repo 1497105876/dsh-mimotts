@@ -104,20 +104,21 @@ interface CredentialsService {
  * @param id - selected sample id; blank resolves to no sample.
  * @returns the absolute path and MIME, or blank path when unknown.
  */
-async function resolveSample(id: string): Promise<{ path: string; mime: string }> {
+async function resolveSample(id: string): Promise<{ path: string; mime: string; label: string }> {
+  const empty = { path: '', mime: 'audio/mpeg', label: '' }
   const entries = (await listCloneSamples()).entries
   // The configured id can go stale the moment the user swaps the sample in
   // the settings card (the library re-issues a uuid). Falling back to the
   // newest entry keeps clone mode working instead of silently degrading to
   // voice design — the user would hear a completely different voice.
   // 空 id = 用户没选克隆，保持不克隆；id 过期 = 自动落到最新样本。
-  if (id === '') return { path: '', mime: 'audio/mpeg' }
+  if (id === '') return empty
   const found = entries.find(entry => entry.id === id) ?? entries[entries.length - 1]
-  if (found === undefined) return { path: '', mime: 'audio/mpeg' }
+  if (found === undefined) return empty
   try {
-    return { path: cloneSampleFilePath(found.id, found.fileName), mime: found.mime }
+    return { path: cloneSampleFilePath(found.id, found.fileName), mime: found.mime, label: found.name }
   } catch {
-    return { path: '', mime: 'audio/mpeg' }
+    return empty
   }
 }
 
@@ -175,6 +176,7 @@ async function resolveEngineSnapshot(
     const sample = await resolveSample(cloneSampleId)
     path = sample.path
     mime = sample.mime
+    if (out !== undefined) out.label = sample.label
   }
   return resolveEngineConfig({
     apiKey,
@@ -361,6 +363,10 @@ export function apply(ctx: Context, config: Config): void {
             res.statusCode = 200
             res.setHeader('content-type', 'audio/wav')
             res.setHeader('cache-control', 'no-store')
+            // 实际生效的档位与是否降级。克隆失败会静默落到设计音色，听感
+            // 完全不同却没有任何提示——这两个头让「声音不对」能立刻定位。
+            res.setHeader('x-mimotts-mode', outcome.mode)
+            res.setHeader('x-mimotts-fallback', outcome.fallback ? '1' : '0')
             res.end(Buffer.from(wav))
           } catch (error) {
             const failure = error instanceof TtsError
