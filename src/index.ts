@@ -120,7 +120,7 @@ interface CatalogResolution {
 async function resolveEngineSnapshot(
   ctx: Context,
   config: Config,
-  overrides: { cloneSampleId?: string; character?: string; sample?: string } = {},
+  overrides: { cloneSampleId?: string; character?: string; sample?: string; mode?: string } = {},
   out?: CatalogResolution,
 ): Promise<ReturnType<typeof resolveEngineConfig>> {
   const credentials = (ctx as unknown as { get?(name: string): unknown }).get?.('credentials') as
@@ -166,7 +166,9 @@ async function resolveEngineSnapshot(
   }
   return resolveEngineConfig({
     apiKey,
-    mode: config.mode.get(),
+    // 点名了角色就必须走克隆、点名了预置音色就必须走 tts，否则会被
+    // 「设置页默认模式」悄悄吞掉——用户听到的不是自己点的那一个。
+    mode: overrides.mode ?? config.mode.get(),
     voiceDesignPrompt: config.voiceDesignPrompt.get(),
     voice: config.voice.get(),
     cloneSamplePath: path,
@@ -204,6 +206,9 @@ export function apply(ctx: Context, config: Config): void {
           const engine = await resolveEngineSnapshot(ctx, config, {
             character: request.character,
             sample: request.sample,
+            // 参数点名了哪一档就强制走哪一档，别让默认模式把它吞掉。
+            mode: request.character !== undefined ? 'voiceclone'
+              : request.voice !== undefined ? 'tts' : undefined,
           }, catalog)
           const outcome = await synthesizeWithFallback(engine, request)
           const style = outcome.mode === 'voicedesign' ? '' : (request.style ?? '').trim() || engine.style
@@ -316,6 +321,8 @@ export function apply(ctx: Context, config: Config): void {
             cloneSampleId: typeof request.cloneSampleId === 'string' ? request.cloneSampleId : undefined,
             character: typeof request.character === 'string' ? request.character : undefined,
             sample: typeof request.sample === 'string' ? request.sample : undefined,
+            mode: typeof request.character === 'string' ? 'voiceclone'
+              : typeof request.voice === 'string' ? 'tts' : undefined,
           })
           try {
             const outcome = await synthesizeWithFallback(engine, {
@@ -381,6 +388,8 @@ export function apply(ctx: Context, config: Config): void {
             cloneSampleId: typeof request.cloneSampleId === 'string' ? request.cloneSampleId : undefined,
             character: typeof request.character === 'string' ? request.character : undefined,
             sample: typeof request.sample === 'string' ? request.sample : undefined,
+            mode: typeof request.character === 'string' ? 'voiceclone'
+              : typeof request.voice === 'string' ? 'tts' : undefined,
           })
           try {
             const outcome = await synthesizeWithFallback(engine, {
