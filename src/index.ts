@@ -145,9 +145,11 @@ async function resolveEngineSnapshot(
   let mime = 'audio/mpeg'
   if (overrides.character !== undefined || overrides.sample !== undefined) {
     const found = await resolveCatalogSample({
-      root: (config.sampleRoot.get() ?? '').trim(),
-      defaultCharacter: (config.defaultCharacter.get() ?? '').trim() || DEFAULT_CHARACTER,
-      defaultSample: (config.defaultSample.get() ?? '').trim() || DEFAULT_SAMPLE_FILE,
+      // 用可选链读：宿主若未把这三个字段激活成 Volatile，直接取会抛
+      // TypeError，插件就再也起不来了——宁可退回默认值。
+      root: (config.sampleRoot?.get?.() ?? '').trim(),
+      defaultCharacter: (config.defaultCharacter?.get?.() ?? '').trim() || DEFAULT_CHARACTER,
+      defaultSample: (config.defaultSample?.get?.() ?? '').trim() || DEFAULT_SAMPLE_FILE,
       character: overrides.character,
       sample: overrides.sample,
     })
@@ -200,7 +202,11 @@ export function apply(ctx: Context, config: Config): void {
       const tools = (child as unknown as { tools?: { register?(tool: unknown): unknown } }).tools
       // 没有 tools 服务（纯 Web 组合）时什么都不注册，但 effect 仍要返回一个清理函数
       if (typeof tools?.register !== 'function') return () => {}
-      const dispose = tools.register(createSayTool({
+      // 单个工具注册失败绝不能拖垮插件加载：插件起不来时整个 Host 都会
+      // 卡在启动阶段，比少一个工具严重得多。失败只记日志。
+      let dispose: unknown = undefined
+      try {
+        dispose = tools.register(createSayTool({
         synthesize: async (request) => {
           const catalog: CatalogResolution = { label: '', usedDefault: false }
           const engine = await resolveEngineSnapshot(ctx, config, {
@@ -235,12 +241,20 @@ export function apply(ctx: Context, config: Config): void {
             outcome.wav,
           )
         },
-        log: message => console.info(message),
-      }))
-      const disposeVoices = tools.register(createVoicesTool({
-        sampleRoot: () => (config.sampleRoot.get() ?? '').trim(),
-        list: root => listAllCharacters(root, nodeCatalogDeps),
-      }))
+          log: message => console.info(message),
+        }))
+      } catch (error) {
+        console.error('[mimotts] say 工具注册失败（插件继续加载）：', error instanceof Error ? error.message : String(error))
+      }
+      let disposeVoices: unknown = undefined
+      try {
+        disposeVoices = tools.register(createVoicesTool({
+          sampleRoot: () => (config.sampleRoot?.get?.() ?? '').trim(),
+          list: root => listAllCharacters(root, nodeCatalogDeps),
+        }))
+      } catch (error) {
+        console.error('[mimotts] voices 工具注册失败（插件继续加载）：', error instanceof Error ? error.message : String(error))
+      }
       return () => {
         if (typeof dispose === 'function') (dispose as () => void)()
         if (typeof disposeVoices === 'function') (disposeVoices as () => void)()

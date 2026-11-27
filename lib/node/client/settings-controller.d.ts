@@ -32,12 +32,6 @@ export interface TtsSettingsState extends SettingsFormShell {
     voice: SettingsFieldState;
     /** Selected clone-sample id. */
     cloneSampleId: SettingsFieldState;
-    /** Read-only character-sample root (config-only, not rendered). */
-    sampleRoot: SettingsFieldState;
-    /** Default character name (config-only, not rendered). */
-    defaultCharacter: SettingsFieldState;
-    /** Default sample file (config-only, not rendered). */
-    defaultSample: SettingsFieldState;
     /** Default speaking style. */
     style: SettingsFieldState;
     /** Character budget. */
