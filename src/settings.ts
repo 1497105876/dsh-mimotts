@@ -74,6 +74,20 @@ export const DEFAULT_MAX_CHARS = 2000
 export const DEFAULT_TIMEOUT_MS = 60_000
 
 /**
+ * Optional read-only directory of reference audio, organized as
+ * `<root>/<character>/<character>N.wav`. Never written to by this plugin.
+ */
+export const DEFAULT_SAMPLE_ROOT = 'Z:\\GenshinVoice\\sample'
+/** Default character inside {@link DEFAULT_SAMPLE_ROOT} when none is given. */
+export const DEFAULT_CHARACTER = '胡桃'
+/** Default sample file inside the character directory. */
+export const DEFAULT_SAMPLE_FILE = '胡桃1.wav'
+/** The nine official preset voices accepted by the MiMo `tts` model. */
+export const PRESET_VOICES: readonly string[] = Object.freeze([
+  'mimo_default', '冰糖', '茉莉', '苏打', '白桦', 'Mia', 'Chloe', 'Milo', 'Dean',
+])
+
+/**
  * The resolved settings section, as the settings form projects it. The API
  * key is referenced, never stored: `apiKeyEnv` names a credential in the
  * host credentials store, and its presence is reported only through
@@ -90,6 +104,12 @@ export interface TtsSettings {
   voice?: string | undefined
   /** Id of the selected clone reference sample. */
   cloneSampleId?: string | undefined
+  /** Optional read-only character-sample directory (not shown in the UI). */
+  sampleRoot?: string | undefined
+  /** Default character name inside `sampleRoot`. */
+  defaultCharacter?: string | undefined
+  /** Default sample file inside the character directory. */
+  defaultSample?: string | undefined
   /** Default speaking-style phrase prepended as `<style>…</style>`. */
   style?: string | undefined
   /** Longest accepted text, in characters. */
@@ -143,6 +163,10 @@ export interface TtsSynthesizeRequest {
   voiceDesignPrompt?: string | undefined
   /** Clone-sample id override for auditioning unsaved edits. */
   cloneSampleId?: string | undefined
+  /** Clone character override (uploaded library or external directory). */
+  character?: string | undefined
+  /** Sample file name override inside the character directory. */
+  sample?: string | undefined
   /** Style override (e.g. `开心`, `语速慢`); blank inherits the configured default. */
   style?: string | undefined
   /** Preset-voice override; blank inherits the configured default. */

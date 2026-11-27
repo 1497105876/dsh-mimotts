@@ -46,6 +46,12 @@ export interface TtsSettingsState extends SettingsFormShell {
   voice: SettingsFieldState
   /** Selected clone-sample id. */
   cloneSampleId: SettingsFieldState
+  /** Read-only character-sample root (config-only, not rendered). */
+  sampleRoot: SettingsFieldState
+  /** Default character name (config-only, not rendered). */
+  defaultCharacter: SettingsFieldState
+  /** Default sample file (config-only, not rendered). */
+  defaultSample: SettingsFieldState
   /** Default speaking style. */
   style: SettingsFieldState
   /** Character budget. */
@@ -161,6 +167,9 @@ export class TtsSettingsController {
       voiceDesignPrompt: this.form.field('voiceDesignPrompt'),
       voice: this.form.field('voice'),
       cloneSampleId: this.form.field('cloneSampleId'),
+      sampleRoot: this.form.field('sampleRoot'),
+      defaultCharacter: this.form.field('defaultCharacter'),
+      defaultSample: this.form.field('defaultSample'),
       style: this.form.field('style'),
       maxChars: this.form.field('maxChars'),
       timeoutMs: this.form.field('timeoutMs'),

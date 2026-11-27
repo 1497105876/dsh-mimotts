@@ -28,6 +28,12 @@ export interface Config {
     voice: Volatile<string | undefined>;
     /** Id of the selected reference sample in the clone-sample library. */
     cloneSampleId: Volatile<string | undefined>;
+    /** Optional read-only character-sample directory. */
+    sampleRoot: Volatile<string | undefined>;
+    /** Default character name inside `sampleRoot`. */
+    defaultCharacter: Volatile<string | undefined>;
+    /** Default sample file inside the character directory. */
+    defaultSample: Volatile<string | undefined>;
     /** Default speaking-style phrase (e.g. `开心`, `语速慢`, `东北话`). */
     style: Volatile<string | undefined>;
     /** Longest text one synthesis accepts, in characters. */
@@ -41,6 +47,9 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
     voiceDesignPrompt: z<string, string, "volatile-defined">;
     voice: z<string, string, "volatile-defined">;
     cloneSampleId: z<string, string, "volatile">;
+    sampleRoot: z<string, string, "volatile-defined">;
+    defaultCharacter: z<string, string, "volatile-defined">;
+    defaultSample: z<string, string, "volatile-defined">;
     style: z<string, string, "volatile">;
     maxChars: z<number, number, "volatile-defined">;
     timeoutMs: z<number, number, "volatile-defined">;
@@ -50,6 +59,9 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
     voiceDesignPrompt: z<string, string, "volatile-defined">;
     voice: z<string, string, "volatile-defined">;
     cloneSampleId: z<string, string, "volatile">;
+    sampleRoot: z<string, string, "volatile-defined">;
+    defaultCharacter: z<string, string, "volatile-defined">;
+    defaultSample: z<string, string, "volatile-defined">;
     style: z<string, string, "volatile">;
     maxChars: z<number, number, "volatile-defined">;
     timeoutMs: z<number, number, "volatile-defined">;

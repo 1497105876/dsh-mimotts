@@ -22,8 +22,9 @@ import type {} from '@deepseek-ai/dsh-settings'
 import z from '@deepseek-ai/schemastery'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import {
-  DEFAULT_BASE_URL, DEFAULT_CREDENTIAL_REF, DEFAULT_MAX_CHARS, DEFAULT_MODE, DEFAULT_MODEL,
-  DEFAULT_TIMEOUT_MS, DEFAULT_VOICE, DEFAULT_VOICE_DESIGN_PROMPT, VOICE_CLONE_MODEL, VOICE_DESIGN_MODEL,
+  DEFAULT_BASE_URL, DEFAULT_CHARACTER, DEFAULT_CREDENTIAL_REF, DEFAULT_MAX_CHARS, DEFAULT_MODE,
+  DEFAULT_MODEL, DEFAULT_SAMPLE_FILE, DEFAULT_SAMPLE_ROOT, DEFAULT_TIMEOUT_MS, DEFAULT_VOICE,
+  DEFAULT_VOICE_DESIGN_PROMPT, PRESET_VOICES, VOICE_CLONE_MODEL, VOICE_DESIGN_MODEL,
   MIMOTTS_CLONE_SAMPLES_PATH, MIMOTTS_RECORDING_HEADER, MIMOTTS_RECORDINGS_PATH, MIMOTTS_STATUS_PATH,
   MIMOTTS_SYNTHESIZE_PATH, MIMOTTS_VOICES_PATH,
 } from './settings.ts'
@@ -33,6 +34,8 @@ import type {
 } from './settings.ts'
 import { resolveEngineConfig, synthesizeWithFallback, TtsError } from './tts.ts'
 import { createSayTool } from './tool.ts'
+import { createVoicesTool } from './voices-tool.ts'
+import { resolveCatalogSample, nodeCatalogDeps, listAllCharacters, filterCharacters } from './voice-catalog.ts'
 import {
   addVersion, deleteVersion, hasVersion, listRecordings, resynthesize, versionFilePath,
 } from './recordings.ts'
@@ -56,6 +59,12 @@ export interface Config {
   voice: Volatile<string | undefined>
   /** Id of the selected reference sample in the clone-sample library. */
   cloneSampleId: Volatile<string | undefined>
+  /** Optional read-only character-sample directory. */
+  sampleRoot: Volatile<string | undefined>
+  /** Default character name inside `sampleRoot`. */
+  defaultCharacter: Volatile<string | undefined>
+  /** Default sample file inside the character directory. */
+  defaultSample: Volatile<string | undefined>
   /** Default speaking-style phrase (e.g. `开心`, `语速慢`, `东北话`). */
   style: Volatile<string | undefined>
   /** Longest text one synthesis accepts, in characters. */
@@ -70,6 +79,9 @@ export const Config = z.object({
   voiceDesignPrompt: z.string().default(DEFAULT_VOICE_DESIGN_PROMPT).volatile(),
   voice: z.string().default(DEFAULT_VOICE).volatile(),
   cloneSampleId: z.string().volatile(),
+  sampleRoot: z.string().default(DEFAULT_SAMPLE_ROOT).volatile(),
+  defaultCharacter: z.string().default(DEFAULT_CHARACTER).volatile(),
+  defaultSample: z.string().default(DEFAULT_SAMPLE_FILE).volatile(),
   style: z.string().volatile(),
   maxChars: z.number().step(1).min(1).default(DEFAULT_MAX_CHARS).volatile(),
   timeoutMs: z.number().step(1).min(1).default(DEFAULT_TIMEOUT_MS).volatile(),
@@ -99,10 +111,17 @@ async function resolveSample(id: string): Promise<{ path: string; mime: string }
   return { path: cloneSampleFilePath(found.id, found.fileName), mime: found.mime }
 }
 
+/** Extra resolution detail from the catalog, handed back via an out param. */
+interface CatalogResolution {
+  label: string
+  usedDefault: boolean
+}
+
 async function resolveEngineSnapshot(
   ctx: Context,
   config: Config,
-  overrides: { cloneSampleId?: string } = {},
+  overrides: { cloneSampleId?: string; character?: string; sample?: string } = {},
+  out?: CatalogResolution,
 ): Promise<ReturnType<typeof resolveEngineConfig>> {
   const credentials = (ctx as unknown as { get?(name: string): unknown }).get?.('credentials') as
     | CredentialsService
@@ -119,15 +138,39 @@ async function resolveEngineSnapshot(
   }
   // Resolve the selected sample id to its on-disk path. An unknown id simply
   // leaves clone mode without a sample, which the engine reports cleanly.
+  // Tool overrides (`character` / `sample`) relay across the uploaded library
+  // and the read-only external directory before falling back to the default.
   const cloneSampleId = (overrides.cloneSampleId ?? config.cloneSampleId.get() ?? '').trim()
-  const sample = await resolveSample(cloneSampleId)
+  let path = ''
+  let mime = 'audio/mpeg'
+  if (overrides.character !== undefined || overrides.sample !== undefined) {
+    const found = await resolveCatalogSample({
+      root: (config.sampleRoot.get() ?? '').trim(),
+      defaultCharacter: (config.defaultCharacter.get() ?? '').trim() || DEFAULT_CHARACTER,
+      defaultSample: (config.defaultSample.get() ?? '').trim() || DEFAULT_SAMPLE_FILE,
+      character: overrides.character,
+      sample: overrides.sample,
+    })
+    if (found !== undefined) {
+      path = found.path
+      mime = found.mime
+      if (out !== undefined) {
+        out.label = found.label
+        out.usedDefault = found.usedDefault
+      }
+    }
+  } else {
+    const sample = await resolveSample(cloneSampleId)
+    path = sample.path
+    mime = sample.mime
+  }
   return resolveEngineConfig({
     apiKey,
     mode: config.mode.get(),
     voiceDesignPrompt: config.voiceDesignPrompt.get(),
     voice: config.voice.get(),
-    cloneSamplePath: sample.path,
-    cloneSampleMime: sample.mime,
+    cloneSamplePath: path,
+    cloneSampleMime: mime,
     style: config.style.get(),
     maxChars: config.maxChars.get(),
     timeoutMs: config.timeoutMs.get(),
@@ -157,11 +200,25 @@ export function apply(ctx: Context, config: Config): void {
       if (typeof tools?.register !== 'function') return () => {}
       const dispose = tools.register(createSayTool({
         synthesize: async (request) => {
-          const engine = await resolveEngineSnapshot(ctx, config)
+          const catalog: CatalogResolution = { label: '', usedDefault: false }
+          const engine = await resolveEngineSnapshot(ctx, config, {
+            character: request.character,
+            sample: request.sample,
+          }, catalog)
           const outcome = await synthesizeWithFallback(engine, request)
           const style = outcome.mode === 'voicedesign' ? '' : (request.style ?? '').trim() || engine.style
           const voice = outcome.mode === 'voicedesign' ? '' : (request.voice ?? '').trim() || engine.voice
-          return { wav: outcome.wav, model: outcome.model, style, voice }
+          const label = catalog.label === ''
+            ? (outcome.mode === 'voiceclone' ? '默认克隆' : voice)
+            : catalog.label
+          return {
+            wav: outcome.wav,
+            model: outcome.model,
+            style,
+            voice,
+            voiceLabel: `${outcome.mode === 'voiceclone' ? '克隆' : outcome.mode === 'voicedesign' ? '设计' : '预置'}-${label}`,
+            usedDefault: outcome.mode === 'voiceclone' && catalog.usedDefault,
+          }
         },
         // 同一份音频再进一次录音历史，设置页里可以回放对比
         persist: async (request, outcome) => {
@@ -175,10 +232,15 @@ export function apply(ctx: Context, config: Config): void {
         },
         log: message => console.info(message),
       }))
+      const disposeVoices = tools.register(createVoicesTool({
+        sampleRoot: () => (config.sampleRoot.get() ?? '').trim(),
+        list: root => listAllCharacters(root, nodeCatalogDeps),
+      }))
       return () => {
         if (typeof dispose === 'function') (dispose as () => void)()
+        if (typeof disposeVoices === 'function') (disposeVoices as () => void)()
       }
-    }, 'dsh-mimotts: say tool')
+    }, 'dsh-mimotts: say + voices tools')
   })
 
   ctx.inject(['webServer', 'connection'], (child) => {
@@ -252,6 +314,8 @@ export function apply(ctx: Context, config: Config): void {
           }
           const engine = await resolveEngineSnapshot(ctx, config, {
             cloneSampleId: typeof request.cloneSampleId === 'string' ? request.cloneSampleId : undefined,
+            character: typeof request.character === 'string' ? request.character : undefined,
+            sample: typeof request.sample === 'string' ? request.sample : undefined,
           })
           try {
             const outcome = await synthesizeWithFallback(engine, {
@@ -315,6 +379,8 @@ export function apply(ctx: Context, config: Config): void {
           }
           const engine = await resolveEngineSnapshot(ctx, config, {
             cloneSampleId: typeof request.cloneSampleId === 'string' ? request.cloneSampleId : undefined,
+            character: typeof request.character === 'string' ? request.character : undefined,
+            sample: typeof request.sample === 'string' ? request.sample : undefined,
           })
           try {
             const outcome = await synthesizeWithFallback(engine, {
