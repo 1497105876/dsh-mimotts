@@ -60,8 +60,15 @@ dsh-mimotts/
 ├── tsdown.config.ts        # 官方 clientBundle 的树外复刻 → lib/client.js
 ├── icon.svg  locale/{zh,en}.json
 ├── src/
-│   ├── index.ts            # Host 插件：Config schema + 两条 Web 路由
+│   ├── index.ts            # Host 插件：Config schema + 全部 Web 路由 + 工具注册
 │   ├── tts.ts              # MiMo TTS 客户端（/chat/completions + audio 输出块）
+│   ├── tool.ts             # Agent 工具 mimo-tts-gw-say
+│   ├── voices-tool.ts      # Agent 工具 mimo-tts-gw-voices（查角色）
+│   ├── voice-catalog.ts    # 两个样本来源的扫描/搜索/跨库接力解析
+│   ├── clone-sample-library.ts  # 上传库：存/删/索引/路径校验
+│   ├── voice-library.ts    # 手工保存的「音色描述」库
+│   ├── recordings.ts       # 语音历史（按文本分组、多版本）
+│   ├── profile-dir.ts      # profile 数据根识别（--profile / argv / 裸名三级）
 │   ├── wav.ts  normalize.ts# PCM→WAV 封装；Markdown→可朗读文本
 │   ├── settings.ts         # 两侧共享：命名空间/路由/默认值/线格式类型
 │   └── client/
@@ -73,11 +80,80 @@ dsh-mimotts/
 │       ├── chat-text.ts    # 从 Chat snapshot 取该消息的可朗读文本
 │       ├── use-audio-player.ts  # 播放引擎（单活播放器）
 │       ├── api.ts  status.ts  slots.ts  locales.ts  styles.ts  SpeakerIcon.tsx
-├── tests/                  # 52 项单测（node --test）
+├── tests/                  # 66 项单测（node --test）
 └── scripts/
     ├── stub-e2e.mjs        # 本地桩服务端到端（无需真实密钥）
     └── live-e2e.mjs        # 真实 MiMo API 端到端（需 MIMO_API_KEY）
 ```
+
+## 本地路径清单（改路径前必读）
+
+这个插件有 **5 个路径**，分三类。改任何一个之前先看这张表——大部分「声音不对/角色找不到/发不出去」都是改了一处没改另一处。
+
+| # | 路径 | 定义位置 | 性质 | 怎么改 |
+|---|---|---|---|---|
+| 1 | `Z:\GenshinVoice\sample` | `src/settings.ts` 的 `DEFAULT_SAMPLE_ROOT` | **硬编码默认值**，被配置覆盖 | 优先改 profile 的 `cordis.patch.yml`（见下）；或改常量后重新构建 |
+| 2 | `<profile>/mimotts-recordings/` | `src/recordings.ts` → `profileScopedDefault()` | 由 profile 推导，**不要硬编码** | 换 profile 会自动跟着换；迁移数据要手动搬目录 |
+| 3 | `<profile>/mimotts-recordings/clone-samples/` | `clone-sample-library.ts` 的 `CLONE_SAMPLES_SUBDIR` | 同上 | 同上；`index.json` 与音频文件必须一起搬 |
+| 4 | `<会话 cwd>/tts/` | `src/tool.ts` 的 `SPEECH_DIR` | **运行时推导**，每个会话不同 | 不要改，改了渠道侧会拒收（见 qq 的路径白名单） |
+| 5 | `~/.dsh/mimotts-recordings` | `recordings.ts` 的 `LEGACY_RECORDINGS_DIR` | 仅老版本回退 | 只在识别不到 profile 时用，正常情况不碰 |
+
+### 改 `sampleRoot` 的正确姿势
+
+推荐改配置层，不要改源码：
+
+在你的 profile 里**现有那条** `- id: mimotts` 的 `config:` 下**加一行**就行，别整块替换（现有条目通常已经写了 `voiceDesignPrompt` 和 `cloneSampleId`，覆盖掉会丢配置）：
+
+```yaml
+# <profile>/cordis.patch.yml
+- id: mimotts                      # ← 必须是这个 id
+  name: "@gw/dsh-mimotts"
+  config:
+    voiceDesignPrompt: '……原有内容保留……'
+    cloneSampleId: 43359bb9-7506-41d6-956c-22b914eb0f85
+    sampleRoot: Z:\你\的新\路径\sample   # ← 只加这一行
+    # 可选，不写就用代码默认值（胡桃 / 胡桃1.wav）
+    defaultCharacter: 胡桃
+    defaultSample: 胡桃1.wav
+```
+
+改完重启宿主。**不需要重新构建**，因为 `sampleRoot` 是运行时读取的配置项。
+
+注意 `name` 那行：本包自带的 `cordis.patch.yml` 只有 `id` + `name`、没有写实 config，所以 profile 层不会有冲突。
+
+### 改了不同步会怎么错（按现象对照）
+
+| 现象 | 最可能的原因 |
+|---|---|
+| `mimo-tts-gw-voices` 搜不到任何外部角色，只剩上传库那几条 | `sampleRoot` 指错，或新目录结构不是 `<角色>/<角色>N.wav` |
+| 点小喇叭/合成出来的是「设计音色」（软萌少女腔），不是你要的人 | 克隆路径为空：`cloneSampleId` 指向的样本已删，或 `sampleRoot` 里找不到默认角色 → 降级到 voicedesign |
+| 指定了角色，听到的却总是同一个人 | 该角色两个来源都没有 → 回落到 `defaultCharacter`（默认胡桃），返回里 `usedDefault=true` |
+| 设置页的语音历史突然全空 | profile 换了，或 `mimotts-recordings` 目录被搬走/改名；`index.json` 不在原位 |
+| 上传样本时报「非法的样本文件名」 | `index.json` 被手改，`fileName` 不是 `<36位uuid>.<mp3\|wav>` |
+| 上传样本时报超过 7 MB | 本地入库上限 `MAX_SAMPLE_BYTES`，跟上游的 10 MB base64 是两道独立的坎 |
+
+### 改路径后的自检（不启动服务也能做）
+
+```bash
+# 1. 目录结构对不对：每个角色一个子目录，里面是音频
+ls "Z:\GenshinVoice\sample" | head
+ls "Z:\GenshinVoice\sample\胡桃"
+
+# 2. 上传库索引与实际文件是否对得上
+cat "<profile>\mimotts-recordings\clone-samples\index.json"
+
+# 3. 配置里的 id 是否还存在（不存在会回落最新一条，但最好同步）
+grep cloneSampleId "<profile>\cordis.patch.yml"
+```
+
+### 一个容易忽略的点
+
+`defaultCharacter` / `defaultSample` 是**兜底**，和 `cloneSampleId` 是两套：
+
+- 不传 `character` → 用 `cloneSampleId` 指定的样本（当前是「心海1」）
+- 传了不存在的角色 → 用 `defaultCharacter`（默认「胡桃」）
+
+所以「默认音色」和「兜底音色」可能不是同一个人。改路径时两个都要能解析到，否则两条路都会降级。
 
 ## 构建与安装
 
