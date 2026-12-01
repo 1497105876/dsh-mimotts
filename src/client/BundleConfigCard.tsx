@@ -19,7 +19,7 @@ import {
   SettingsForm, SettingsSecretField, SettingsValueField,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import {
-  AUDITION_TEXT, DEFAULT_MODE, DEFAULT_VOICE, DEFAULT_VOICE_DESIGN_PROMPT,
+  AUDITION_TEXT, DEFAULT_MODE, DEFAULT_VOICE, DEFAULT_VOICE_DESIGN_PROMPT, PRESET_VOICES,
 } from '../settings.ts'
 import type { CloneSamplesIndex, TtsMode } from '../settings.ts'
 import { fetchCloneSamples, TtsClientError } from './api.ts'
@@ -31,22 +31,6 @@ import { PlayerBar } from './PlayerBar.tsx'
 import type { BundleConfigCardProps } from './slots.ts'
 import { useAudioPlayer } from './use-audio-player.ts'
 
-/**
- * The official preset voices of `mimo-v2.5-tts` (Xiaomi MiMo speech-synthesis
- * docs, 预置音色列表). The voice id is what the API's `audio.voice` takes;
- * the display name is the docs' naming.
- */
-const PRESET_VOICES: readonly { id: string; name: string }[] = [
-  { id: 'mimo_default', name: 'MiMo-默认' },
-  { id: '冰糖', name: '冰糖' },
-  { id: '茉莉', name: '茉莉' },
-  { id: '苏打', name: '苏打' },
-  { id: '白桦', name: '白桦' },
-  { id: 'Mia', name: 'Mia' },
-  { id: 'Chloe', name: 'Chloe' },
-  { id: 'Milo', name: 'Milo' },
-  { id: 'Dean', name: 'Dean' },
-]
 
 /**
  * Render the plugin's configuration card.

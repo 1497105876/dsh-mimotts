@@ -22,8 +22,9 @@ import type {} from '@deepseek-ai/dsh-settings'
 import z from '@deepseek-ai/schemastery'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import {
-  DEFAULT_BASE_URL, DEFAULT_CREDENTIAL_REF, DEFAULT_MAX_CHARS, DEFAULT_MODE, DEFAULT_MODEL,
-  DEFAULT_TIMEOUT_MS, DEFAULT_VOICE, DEFAULT_VOICE_DESIGN_PROMPT, VOICE_CLONE_MODEL, VOICE_DESIGN_MODEL,
+  DEFAULT_BASE_URL, DEFAULT_CHARACTER, DEFAULT_CREDENTIAL_REF, DEFAULT_MAX_CHARS, DEFAULT_MODE,
+  DEFAULT_MODEL, DEFAULT_SAMPLE_FILE, DEFAULT_SAMPLE_ROOT, DEFAULT_TIMEOUT_MS, DEFAULT_VOICE,
+  DEFAULT_VOICE_DESIGN_PROMPT, PRESET_VOICES, VOICE_CLONE_MODEL, VOICE_DESIGN_MODEL,
   MIMOTTS_CLONE_SAMPLES_PATH, MIMOTTS_RECORDING_HEADER, MIMOTTS_RECORDINGS_PATH, MIMOTTS_STATUS_PATH,
   MIMOTTS_SYNTHESIZE_PATH, MIMOTTS_VOICES_PATH,
 } from './settings.ts'
@@ -33,6 +34,8 @@ import type {
 } from './settings.ts'
 import { resolveEngineConfig, synthesizeWithFallback, TtsError } from './tts.ts'
 import { createSayTool } from './tool.ts'
+import { createVoicesTool } from './voices-tool.ts'
+import { resolveCatalogSample, nodeCatalogDeps, listAllCharacters, filterCharacters } from './voice-catalog.ts'
 import {
   addVersion, deleteVersion, hasVersion, listRecordings, resynthesize, versionFilePath,
 } from './recordings.ts'
@@ -56,6 +59,12 @@ export interface Config {
   voice: Volatile<string | undefined>
   /** Id of the selected reference sample in the clone-sample library. */
   cloneSampleId: Volatile<string | undefined>
+  /** Optional read-only character-sample directory. */
+  sampleRoot: Volatile<string | undefined>
+  /** Default character name inside `sampleRoot`. */
+  defaultCharacter: Volatile<string | undefined>
+  /** Default sample file inside the character directory. */
+  defaultSample: Volatile<string | undefined>
   /** Default speaking-style phrase (e.g. `开心`, `语速慢`, `东北话`). */
   style: Volatile<string | undefined>
   /** Longest text one synthesis accepts, in characters. */
@@ -70,6 +79,9 @@ export const Config = z.object({
   voiceDesignPrompt: z.string().default(DEFAULT_VOICE_DESIGN_PROMPT).volatile(),
   voice: z.string().default(DEFAULT_VOICE).volatile(),
   cloneSampleId: z.string().volatile(),
+  sampleRoot: z.string().default(DEFAULT_SAMPLE_ROOT).volatile(),
+  defaultCharacter: z.string().default(DEFAULT_CHARACTER).volatile(),
+  defaultSample: z.string().default(DEFAULT_SAMPLE_FILE).volatile(),
   style: z.string().volatile(),
   maxChars: z.number().step(1).min(1).default(DEFAULT_MAX_CHARS).volatile(),
   timeoutMs: z.number().step(1).min(1).default(DEFAULT_TIMEOUT_MS).volatile(),
@@ -92,17 +104,35 @@ interface CredentialsService {
  * @param id - selected sample id; blank resolves to no sample.
  * @returns the absolute path and MIME, or blank path when unknown.
  */
-async function resolveSample(id: string): Promise<{ path: string; mime: string }> {
-  if (id === '') return { path: '', mime: 'audio/mpeg' }
-  const found = (await listCloneSamples()).entries.find(entry => entry.id === id)
-  if (found === undefined) return { path: '', mime: 'audio/mpeg' }
-  return { path: cloneSampleFilePath(found.id, found.fileName), mime: found.mime }
+async function resolveSample(id: string): Promise<{ path: string; mime: string; label: string }> {
+  const empty = { path: '', mime: 'audio/mpeg', label: '' }
+  const entries = (await listCloneSamples()).entries
+  // The configured id can go stale the moment the user swaps the sample in
+  // the settings card (the library re-issues a uuid). Falling back to the
+  // newest entry keeps clone mode working instead of silently degrading to
+  // voice design — the user would hear a completely different voice.
+  // 空 id = 用户没选克隆，保持不克隆；id 过期 = 自动落到最新样本。
+  if (id === '') return empty
+  const found = entries.find(entry => entry.id === id) ?? entries[entries.length - 1]
+  if (found === undefined) return empty
+  try {
+    return { path: cloneSampleFilePath(found.id, found.fileName), mime: found.mime, label: found.name }
+  } catch {
+    return empty
+  }
+}
+
+/** Extra resolution detail from the catalog, handed back via an out param. */
+interface CatalogResolution {
+  label: string
+  usedDefault: boolean
 }
 
 async function resolveEngineSnapshot(
   ctx: Context,
   config: Config,
-  overrides: { cloneSampleId?: string } = {},
+  overrides: { cloneSampleId?: string; character?: string; sample?: string; mode?: string } = {},
+  out?: CatalogResolution,
 ): Promise<ReturnType<typeof resolveEngineConfig>> {
   const credentials = (ctx as unknown as { get?(name: string): unknown }).get?.('credentials') as
     | CredentialsService
@@ -119,15 +149,44 @@ async function resolveEngineSnapshot(
   }
   // Resolve the selected sample id to its on-disk path. An unknown id simply
   // leaves clone mode without a sample, which the engine reports cleanly.
+  // Tool overrides (`character` / `sample`) relay across the uploaded library
+  // and the read-only external directory before falling back to the default.
   const cloneSampleId = (overrides.cloneSampleId ?? config.cloneSampleId.get() ?? '').trim()
-  const sample = await resolveSample(cloneSampleId)
+  let path = ''
+  let mime = 'audio/mpeg'
+  if (overrides.character !== undefined || overrides.sample !== undefined) {
+    const found = await resolveCatalogSample({
+      // 用可选链读：宿主若未把这三个字段激活成 Volatile，直接取会抛
+      // TypeError，插件就再也起不来了——宁可退回默认值。
+      root: (config.sampleRoot?.get?.() ?? '').trim(),
+      defaultCharacter: (config.defaultCharacter?.get?.() ?? '').trim() || DEFAULT_CHARACTER,
+      defaultSample: (config.defaultSample?.get?.() ?? '').trim() || DEFAULT_SAMPLE_FILE,
+      character: overrides.character,
+      sample: overrides.sample,
+    })
+    if (found !== undefined) {
+      path = found.path
+      mime = found.mime
+      if (out !== undefined) {
+        out.label = found.label
+        out.usedDefault = found.usedDefault
+      }
+    }
+  } else {
+    const sample = await resolveSample(cloneSampleId)
+    path = sample.path
+    mime = sample.mime
+    if (out !== undefined) out.label = sample.label
+  }
   return resolveEngineConfig({
     apiKey,
-    mode: config.mode.get(),
+    // 点名了角色就必须走克隆、点名了预置音色就必须走 tts，否则会被
+    // 「设置页默认模式」悄悄吞掉——用户听到的不是自己点的那一个。
+    mode: overrides.mode ?? config.mode.get(),
     voiceDesignPrompt: config.voiceDesignPrompt.get(),
     voice: config.voice.get(),
-    cloneSamplePath: sample.path,
-    cloneSampleMime: sample.mime,
+    cloneSamplePath: path,
+    cloneSampleMime: mime,
     style: config.style.get(),
     maxChars: config.maxChars.get(),
     timeoutMs: config.timeoutMs.get(),
@@ -155,13 +214,34 @@ export function apply(ctx: Context, config: Config): void {
       const tools = (child as unknown as { tools?: { register?(tool: unknown): unknown } }).tools
       // 没有 tools 服务（纯 Web 组合）时什么都不注册，但 effect 仍要返回一个清理函数
       if (typeof tools?.register !== 'function') return () => {}
-      const dispose = tools.register(createSayTool({
+      // 单个工具注册失败绝不能拖垮插件加载：插件起不来时整个 Host 都会
+      // 卡在启动阶段，比少一个工具严重得多。失败只记日志。
+      let dispose: unknown = undefined
+      try {
+        dispose = tools.register(createSayTool({
         synthesize: async (request) => {
-          const engine = await resolveEngineSnapshot(ctx, config)
+          const catalog: CatalogResolution = { label: '', usedDefault: false }
+          const engine = await resolveEngineSnapshot(ctx, config, {
+            character: request.character,
+            sample: request.sample,
+            // 参数点名了哪一档就强制走哪一档，别让默认模式把它吞掉。
+            mode: request.character !== undefined ? 'voiceclone'
+              : request.voice !== undefined ? 'tts' : undefined,
+          }, catalog)
           const outcome = await synthesizeWithFallback(engine, request)
           const style = outcome.mode === 'voicedesign' ? '' : (request.style ?? '').trim() || engine.style
           const voice = outcome.mode === 'voicedesign' ? '' : (request.voice ?? '').trim() || engine.voice
-          return { wav: outcome.wav, model: outcome.model, style, voice }
+          const label = catalog.label === ''
+            ? (outcome.mode === 'voiceclone' ? '默认克隆' : voice)
+            : catalog.label
+          return {
+            wav: outcome.wav,
+            model: outcome.model,
+            style,
+            voice,
+            voiceLabel: `${outcome.mode === 'voiceclone' ? '克隆' : outcome.mode === 'voicedesign' ? '设计' : '预置'}-${label}`,
+            usedDefault: outcome.mode === 'voiceclone' && catalog.usedDefault,
+          }
         },
         // 同一份音频再进一次录音历史，设置页里可以回放对比
         persist: async (request, outcome) => {
@@ -173,12 +253,25 @@ export function apply(ctx: Context, config: Config): void {
             outcome.wav,
           )
         },
-        log: message => console.info(message),
-      }))
+          log: message => console.info(message),
+        }))
+      } catch (error) {
+        console.error('[mimotts] say 工具注册失败（插件继续加载）：', error instanceof Error ? error.message : String(error))
+      }
+      let disposeVoices: unknown = undefined
+      try {
+        disposeVoices = tools.register(createVoicesTool({
+          sampleRoot: () => (config.sampleRoot?.get?.() ?? '').trim(),
+          list: root => listAllCharacters(root, nodeCatalogDeps),
+        }))
+      } catch (error) {
+        console.error('[mimotts] voices 工具注册失败（插件继续加载）：', error instanceof Error ? error.message : String(error))
+      }
       return () => {
         if (typeof dispose === 'function') (dispose as () => void)()
+        if (typeof disposeVoices === 'function') (disposeVoices as () => void)()
       }
-    }, 'dsh-mimotts: say tool')
+    }, 'dsh-mimotts: say + voices tools')
   })
 
   ctx.inject(['webServer', 'connection'], (child) => {
@@ -252,6 +345,10 @@ export function apply(ctx: Context, config: Config): void {
           }
           const engine = await resolveEngineSnapshot(ctx, config, {
             cloneSampleId: typeof request.cloneSampleId === 'string' ? request.cloneSampleId : undefined,
+            character: typeof request.character === 'string' ? request.character : undefined,
+            sample: typeof request.sample === 'string' ? request.sample : undefined,
+            mode: typeof request.character === 'string' ? 'voiceclone'
+              : typeof request.voice === 'string' ? 'tts' : undefined,
           })
           try {
             const outcome = await synthesizeWithFallback(engine, {
@@ -266,6 +363,10 @@ export function apply(ctx: Context, config: Config): void {
             res.statusCode = 200
             res.setHeader('content-type', 'audio/wav')
             res.setHeader('cache-control', 'no-store')
+            // 实际生效的档位与是否降级。克隆失败会静默落到设计音色，听感
+            // 完全不同却没有任何提示——这两个头让「声音不对」能立刻定位。
+            res.setHeader('x-mimotts-mode', outcome.mode)
+            res.setHeader('x-mimotts-fallback', outcome.fallback ? '1' : '0')
             res.end(Buffer.from(wav))
           } catch (error) {
             const failure = error instanceof TtsError
@@ -315,6 +416,10 @@ export function apply(ctx: Context, config: Config): void {
           }
           const engine = await resolveEngineSnapshot(ctx, config, {
             cloneSampleId: typeof request.cloneSampleId === 'string' ? request.cloneSampleId : undefined,
+            character: typeof request.character === 'string' ? request.character : undefined,
+            sample: typeof request.sample === 'string' ? request.sample : undefined,
+            mode: typeof request.character === 'string' ? 'voiceclone'
+              : typeof request.voice === 'string' ? 'tts' : undefined,
           })
           try {
             const outcome = await synthesizeWithFallback(engine, {

@@ -56,6 +56,27 @@ export declare const DEFAULT_MAX_CHARS = 2000;
 /** Upper bound on one upstream round-trip, in milliseconds. */
 export declare const DEFAULT_TIMEOUT_MS = 60000;
 /**
+ * Optional read-only directory of reference audio, organized as
+ * `<root>/<character>/<character>N.wav`. Never written to by this plugin.
+ */
+export declare const DEFAULT_SAMPLE_ROOT = "Z:\\GenshinVoice\\sample";
+/** Default character inside {@link DEFAULT_SAMPLE_ROOT} when none is given. */
+export declare const DEFAULT_CHARACTER = "\u80E1\u6843";
+/** Default sample file inside the character directory. */
+export declare const DEFAULT_SAMPLE_FILE = "\u80E1\u68431.wav";
+/**
+ * The nine official preset voices accepted by the MiMo `tts` model. Single
+ * source of truth for both the settings card (display names) and the Agent
+ * tool's enum — keeping two copies drifting apart would let the card offer a
+ * voice the tool then rejects.
+ */
+export declare const PRESET_VOICES: readonly {
+    id: string;
+    name: string;
+}[];
+/** Bare voice ids, for enum/includes checks. */
+export declare const PRESET_VOICE_IDS: readonly string[];
+/**
  * The resolved settings section, as the settings form projects it. The API
  * key is referenced, never stored: `apiKeyEnv` names a credential in the
  * host credentials store, and its presence is reported only through
@@ -72,6 +93,12 @@ export interface TtsSettings {
     voice?: string | undefined;
     /** Id of the selected clone reference sample. */
     cloneSampleId?: string | undefined;
+    /** Optional read-only character-sample directory (not shown in the UI). */
+    sampleRoot?: string | undefined;
+    /** Default character name inside `sampleRoot`. */
+    defaultCharacter?: string | undefined;
+    /** Default sample file inside the character directory. */
+    defaultSample?: string | undefined;
     /** Default speaking-style phrase prepended as `<style>…</style>`. */
     style?: string | undefined;
     /** Longest accepted text, in characters. */
@@ -114,6 +141,10 @@ export interface TtsSynthesizeRequest {
     voiceDesignPrompt?: string | undefined;
     /** Clone-sample id override for auditioning unsaved edits. */
     cloneSampleId?: string | undefined;
+    /** Clone character override (uploaded library or external directory). */
+    character?: string | undefined;
+    /** Sample file name override inside the character directory. */
+    sample?: string | undefined;
     /** Style override (e.g. `开心`, `语速慢`); blank inherits the configured default. */
     style?: string | undefined;
     /** Preset-voice override; blank inherits the configured default. */

@@ -19,6 +19,10 @@ export interface SayRequest {
     text: string;
     voice?: string;
     style?: string;
+    /** 克隆角色名（上传库或外部目录）；和 voice 互斥。 */
+    character?: string;
+    /** 该角色下的具体样本文件名。 */
+    sample?: string;
 }
 /** 一次合成产物 + 实际生效的音色/风格（用于归档）。 */
 export interface SayOutcome {
@@ -26,6 +30,10 @@ export interface SayOutcome {
     model: string;
     style: string;
     voice: string;
+    /** Human label of the voice actually used, e.g. 克隆-胡桃1 / 预置-冰糖. */
+    voiceLabel?: string;
+    /** true = the requested character was missing and a default was used. */
+    usedDefault?: boolean;
 }
 export interface SayToolDeps {
     synthesize(request: SayRequest): Promise<SayOutcome>;
@@ -53,5 +61,7 @@ export declare function createSayTool(deps: SayToolDeps): {
         path: string;
         bytes: number;
         durationMs: number;
+        voiceLabel: string;
+        usedDefault: boolean;
     }>;
 };

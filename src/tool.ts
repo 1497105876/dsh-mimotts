@@ -14,6 +14,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { PRESET_VOICE_IDS } from './settings.ts'
 
 /** Tool name: mimo + tts + gw 的私有标记，和 QQ 侧的 `qq_chat_gw_*` 区分开。 */
 export const SAY_TOOL = 'mimo-tts-gw-say'
@@ -26,6 +27,10 @@ export interface SayRequest {
   text: string
   voice?: string
   style?: string
+  /** 克隆角色名（上传库或外部目录）；和 voice 互斥。 */
+  character?: string
+  /** 该角色下的具体样本文件名。 */
+  sample?: string
 }
 
 /** 一次合成产物 + 实际生效的音色/风格（用于归档）。 */
@@ -34,6 +39,10 @@ export interface SayOutcome {
   model: string
   style: string
   voice: string
+  /** Human label of the voice actually used, e.g. 克隆-胡桃1 / 预置-冰糖. */
+  voiceLabel?: string
+  /** true = the requested character was missing and a default was used. */
+  usedDefault?: boolean
 }
 
 export interface SayToolDeps {
@@ -87,15 +96,18 @@ export function createSayTool(deps: SayToolDeps): {
   description: string
   parameters: Record<string, unknown>
   output: Record<string, unknown>
-  execute(args: unknown, exec: unknown): Promise<{ path: string; bytes: number; durationMs: number }>
+  execute(args: unknown, exec: unknown): Promise<{
+    path: string; bytes: number; durationMs: number; voiceLabel: string; usedDefault: boolean
+  }>
 } {
   return {
     name: SAY_TOOL,
     description:
       '把一段文字合成语音，写到当前会话工作区的 tts/ 目录，返回 wav 的绝对路径。'
-      + '用户要求「用语音回我 / 念出来」，或这段内容本身适合朗读时用它；平时的回复还是用文字，不要每条都合成。'
       + '它只产出文件——要让用户真的听到，得把返回的 path 交给当前聊天渠道的发语音工具'
-      + '（QQ 通道上是 qq_chat_gw_send_voice）。',
+      + '（QQ 通道上是 qq_chat_gw_send_voice）。'
+      + '换人说话：先调 mimo-tts-gw-voices 查真实角色名，再把名字传给 character；不要编不存在的音色。'
+      + '不传 character 就用设置页里配置的默认克隆音色；临时换官方预置音色用 voice。',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -106,7 +118,16 @@ export function createSayTool(deps: SayToolDeps): {
         },
         voice: {
           type: 'string',
-          description: '可选：临时换一个预置音色。不传就用设置页里的默认音色（或克隆音色）。',
+          enum: [...PRESET_VOICE_IDS],
+          description: '可选：临时换一个官方预置音色。只能是这 9 个之一；没有的角色请用 character，别自创名字。',
+        },
+        character: {
+          type: 'string',
+          description: '可选：克隆角色名（样本目录里的名字）。不确定有哪些就先调 mimo-tts-gw-voices；不填用默认克隆音色。',
+        },
+        sample: {
+          type: 'string',
+          description: '可选：该角色下的具体样本文件名，从 voices 返回的 files 里挑；不填用默认样本。',
         },
         style: {
           type: 'string',
@@ -123,18 +144,26 @@ export function createSayTool(deps: SayToolDeps): {
           path: { type: 'string' },
           bytes: { type: 'number' },
           durationMs: { type: 'number' },
+          voiceLabel: { type: 'string' },
+          usedDefault: { type: 'boolean' },
         },
-        required: ['path', 'bytes', 'durationMs'],
+        required: ['path', 'bytes', 'durationMs', 'voiceLabel', 'usedDefault'],
       },
-      render: (_args: unknown, value: { path: string; bytes: number; durationMs: number }) => [
+      render: (_args: unknown, value: {
+        path: string; bytes: number; durationMs: number; voiceLabel: string; usedDefault: boolean
+      }) => [
         {
           type: 'text',
           text: `已合成语音：${value.path}（${value.bytes} 字节，约 ${(value.durationMs / 1000).toFixed(1)} 秒）。`
+            + `本次音色：${value.voiceLabel}。`
+            + (value.usedDefault ? '指定的音色/样本不存在，已换成可用的那个——回复时如实告诉用户。' : '')
             + '文件已写进工作区，还没发出去——要发就把它交给发语音的工具。',
         },
       ],
     },
-    async execute(args: unknown, exec: unknown): Promise<{ path: string; bytes: number; durationMs: number }> {
+    async execute(args: unknown, exec: unknown): Promise<{
+      path: string; bytes: number; durationMs: number; voiceLabel: string; usedDefault: boolean
+    }> {
       const shape = (exec ?? {}) as ToolExec
       const cwd = shape.agent?.session?.header?.cwd
       if (typeof cwd !== 'string' || cwd === '') {
@@ -144,10 +173,24 @@ export function createSayTool(deps: SayToolDeps): {
       const text = typeof input.text === 'string' ? input.text.trim() : ''
       if (text === '') throw new Error('缺少要念的文本（text）。')
       const voice = typeof input.voice === 'string' && input.voice.trim() !== '' ? input.voice.trim() : undefined
+      const character = typeof input.character === 'string' && input.character.trim() !== '' ? input.character.trim() : undefined
+      const sample = typeof input.sample === 'string' && input.sample.trim() !== '' ? input.sample.trim() : undefined
       const style = typeof input.style === 'string' && input.style.trim() !== '' ? input.style.trim() : undefined
+      if (voice !== undefined && character !== undefined) {
+        throw new Error('voice 和 character 不能同时传：换官方预置用 voice，换克隆角色用 character。')
+      }
+      if (voice !== undefined && !PRESET_VOICE_IDS.includes(voice)) {
+        throw new Error(`「${voice}」不是官方预置音色。可用：${PRESET_VOICE_IDS.join('、')}；换角色请用 character 并先调 mimo-tts-gw-voices 查真实名字。`)
+      }
       shape.signal?.throwIfAborted?.()
 
-      const request: SayRequest = { text, ...(voice === undefined ? {} : { voice }), ...(style === undefined ? {} : { style }) }
+      const request: SayRequest = {
+        text,
+        ...(voice === undefined ? {} : { voice }),
+        ...(character === undefined ? {} : { character }),
+        ...(sample === undefined ? {} : { sample }),
+        ...(style === undefined ? {} : { style }),
+      }
       const outcome = await deps.synthesize(request)
       shape.signal?.throwIfAborted?.()
 
@@ -164,7 +207,13 @@ export function createSayTool(deps: SayToolDeps): {
           deps.log?.(`[mimotts] 语音归档失败（不影响发送）：${error instanceof Error ? error.message : String(error)}`)
         }
       }
-      return { path, bytes: outcome.wav.length, durationMs: wavDurationMs(outcome.wav) }
+      return {
+        path,
+        bytes: outcome.wav.length,
+        durationMs: wavDurationMs(outcome.wav),
+        voiceLabel: outcome.voiceLabel ?? (character === undefined ? `预置-${voice ?? '默认'}` : `克隆-${character}`),
+        usedDefault: outcome.usedDefault ?? false,
+      }
     },
   }
 }

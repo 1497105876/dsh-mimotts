@@ -22,11 +22,26 @@ function sanitizeProfileName(name: unknown): string {
 }
 
 function profileNameFromArgv(argv: readonly string[]): string {
+  // 1. 显式参数最可信：--profile desktop / --profile=desktop
   for (let i = 0; i < argv.length; i += 1) {
     const arg = String(argv[i] ?? '')
     if (arg === '--profile') return String(argv[i + 1] ?? '').trim()
     if (arg.startsWith('--profile=')) return arg.slice('--profile='.length).trim()
-    if (i === 0 && arg && !arg.startsWith('-') && arg !== 'plugin') return arg.trim()
+  }
+  // 2. 桌面版把 profile 目录整条传进来（...\.dsh\profiles\desktop），
+  //    这比任何猜测都准，所以优先于裸名字。
+  for (const raw of argv) {
+    const arg = String(raw ?? '').trim().replace(/[\\/]+$/, '')
+    const match = /[\\/]profiles[\\/]([^\\/]+)$/.exec(arg)
+    if (match !== null) return match[1].trim()
+  }
+  // 3. 裸名字形式（dsh web / dsh desktop）。只认不含路径分隔符的短名，
+  //    免得把 .../lib/index.js 这类脚本路径当成 profile。
+  for (const raw of argv) {
+    const arg = String(raw ?? '').trim()
+    if (!arg || arg.startsWith('-') || arg === 'plugin') continue
+    if (arg.includes('/') || arg.includes('\\')) continue
+    return arg
   }
   return ''
 }
@@ -52,7 +67,7 @@ function profileNameFromModuleUrl(moduleUrl: string, profilesDir: string): strin
  * The active profile name, or `''` when the process was not booted under a
  * named profile (legacy global home).
  */
-export function detectProfileName(options: { moduleUrl?: string } = {}): string {
+export function detectProfileName(options: { moduleUrl?: string; argv?: readonly string[] } = {}): string {
   const base = String(process.env.DSH_HOME ?? '').trim() || join(os.homedir(), '.dsh')
   const profilesDir = join(base, 'profiles')
   const valid = (name: unknown): string => {
@@ -61,7 +76,7 @@ export function detectProfileName(options: { moduleUrl?: string } = {}): string 
   }
   const fromEnv = valid(process.env.DSH_PROFILE)
   if (fromEnv) return fromEnv
-  const fromArgv = valid(profileNameFromArgv(process.argv.slice(2)))
+  const fromArgv = valid(profileNameFromArgv(options.argv ?? process.argv.slice(2)))
   if (fromArgv) return fromArgv
   if (options.moduleUrl) return valid(profileNameFromModuleUrl(options.moduleUrl, profilesDir))
   return ''
@@ -72,7 +87,10 @@ export function detectProfileName(options: { moduleUrl?: string } = {}): string 
  * `<home>/profiles/<profile>/<dir>`, or `undefined` when no profile is active
  * (the caller keeps its legacy default).
  */
-export function profileScopedDefault(dir: string, options: { moduleUrl?: string } = {}): string | undefined {
+export function profileScopedDefault(
+  dir: string,
+  options: { moduleUrl?: string; argv?: readonly string[] } = {},
+): string | undefined {
   const profile = detectProfileName(options)
   if (!profile) return undefined
   const base = String(process.env.DSH_HOME ?? '').trim() || join(os.homedir(), '.dsh')
